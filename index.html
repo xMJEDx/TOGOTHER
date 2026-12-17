@@ -102,6 +102,28 @@ input{background:#00000070;border-radius:18px;padding:15px 16px;transition:borde
 #film{font-size:18px}
 #msgs:empty::before{content:'سولفوا هنا';color:#6f6a78;font-size:13px;margin:auto}
 .danger{background:none;color:#8f8a98;font-size:13px;margin-top:2px}
+
+main{max-width:720px}
+#list{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:14px 10px;max-height:58vh;align-content:start;padding:2px}
+#list .po{padding:0;background:none;border-radius:16px;text-align:start;min-width:0}
+.po .im{position:relative;aspect-ratio:2/3;border-radius:16px;overflow:hidden;background:linear-gradient(160deg,#ffffff12,#ffffff04);display:grid;place-items:center;font-size:34px;box-shadow:0 10px 24px #000a,inset 0 0 0 1px #ffffff12}
+.po img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.po b{display:block;font-size:12px;font-weight:500;margin:7px 3px 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.po small{display:block;font-size:11px;color:#8f8a98;margin:2px 3px 0;font-weight:400}
+#player{touch-action:manipulation;user-select:none;-webkit-user-select:none}
+#vid{transition:opacity .7s ease}#player.wait #vid{opacity:.35}
+#count{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;z-index:2}
+#count span{font-size:120px;font-weight:700;text-shadow:0 8px 40px #000;animation:pop 1s ease both}
+#count i{width:52px;height:52px;border-radius:50%;border:4px solid #ffffff25;border-top-color:var(--c);animation:spin .9s linear infinite}
+@keyframes pop{0%{opacity:0;transform:scale(1.5)}30%{opacity:1;transform:scale(1)}100%{opacity:0;transform:scale(.8)}}
+@keyframes spin{to{transform:rotate(360deg)}}
+.skip{position:absolute;top:50%;z-index:2;pointer-events:none;background:#000a;border-radius:99px;padding:16px 20px;font-weight:700;animation:skip .8s ease forwards}
+@keyframes skip{0%{opacity:0;transform:translateY(-50%) scale(.7)}25%,65%{opacity:1;transform:translateY(-50%) scale(1)}100%{opacity:0;transform:translateY(-50%)}}
+#opts{position:absolute;z-index:4;top:64px;right:14px;width:min(300px,calc(100% - 28px));max-height:calc(100% - 80px);overflow-y:auto;background:#0d0d11ee;backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border-radius:24px;padding:14px;direction:rtl}
+#opts h4{font-size:12px;color:#8f8a98;font-weight:500;margin:14px 4px 8px}#opts h4:first-child{margin-top:0}
+#opts div{display:flex;flex-direction:column;gap:6px}
+#opts button{background:#ffffff0d;font-size:14px;padding:11px 14px;text-align:start;border-radius:14px;border:1.5px solid transparent}
+#opts button.sel{border-color:var(--c);background:color-mix(in srgb,var(--c) 20%,transparent)}
 </style>
 </head>
 <body>
@@ -133,9 +155,11 @@ input{background:#00000070;border-radius:18px;padding:15px 16px;transition:borde
 <div id="player" hidden>
   <video id="vid" playsinline webkit-playsinline></video>
   <button id="tap" hidden>▶️ اضغط عشان يشتغل</button>
+  <div id="count"></div>
   <div id="float"></div>
+  <div id="opts" hidden></div>
   <div id="ui">
-    <div class="bar"><button id="close">✕</button><span style="flex:1"></span><button id="rot">🔄</button></div>
+    <div class="bar"><button id="close">✕</button><span style="flex:1"></span><button id="set">⚙️</button><button id="rot">🔄</button></div>
     <div class="bar"><button id="pp"></button><input id="bar" type="range" min="0" step="1"><button id="chatBtn">💬</button></div>
   </div>
   <div id="pc" hidden>
@@ -305,23 +329,37 @@ async function pxStart(){
     srvs=found.filter(Boolean);
   }catch(e){if(e.message=='401'){pxTok=null;store.del('wt-plex');$('px').hidden=false;return info('سجل ببليكس من جديد')}return info('ما قدرت أتصل ببليكس ('+e.message+')')}
   if(!srvs.length){$('px').hidden=false;return info('ما قدرت أوصل لأي سيرفر، تأكد إن الفلم يفتح لك من app.plex.tv')}
-  $('sf').hidden=false;info('');
+  $('sf').hidden=false;info('');recent();
 }
 function show(items){
   $('list').replaceChildren(...items.map(({x,s})=>{
-    const b=document.createElement('button');
-    const ic={movie:'🎬',show:'📺',season:'📂',episode:'▶️'}[x.type];
-    b.textContent=ic+' '+(x.type=='episode'?[x.grandparentTitle,'S'+x.parentIndex+'E'+x.index,x.title].join(' · '):x.title+(x.year?' ('+x.year+')':''));
+    const b=document.createElement('button');b.className='po';
+    const im=document.createElement('div');im.className='im';
+    im.textContent={movie:'🎬',show:'📺',season:'📂',episode:'▶️'}[x.type]||'🎬';
+    const th=x.type=='episode'?(x.grandparentThumb||x.thumb):(x.thumb||x.parentThumb);
+    if(th){const g=document.createElement('img');g.loading='lazy';g.alt='';g.onerror=()=>g.remove();
+      g.src=s.uri+'/photo/:/transcode?'+new URLSearchParams({width:300,height:450,minSize:1,url:th,'X-Plex-Token':s.tok});im.append(g)}
+    const t=document.createElement('b'),m=document.createElement('small');
+    t.textContent=x.type=='episode'?(x.grandparentTitle||x.title):x.title;
+    m.textContent=x.type=='episode'?'S'+x.parentIndex+' E'+x.index+' · '+x.title:x.year||'';
+    b.append(im,t,m);
     b.onclick=async()=>{
       if(x.type=='show'||x.type=='season'){
         info('لحظة...');
         try{const d=await get(s.uri+'/library/metadata/'+x.ratingKey+'/children',s.tok);
-          show((d.MediaContainer.Metadata||[]).filter(k=>k.type=='season'||k.type=='episode').map(k=>({x:k,s})));info('')}
+          show((d.MediaContainer.Metadata||[]).filter(k=>k.type=='season'||k.type=='episode').map(k=>({x:{grandparentTitle:x.type=='show'?x.title:x.grandparentTitle||x.parentTitle,...k},s})));info('')}
         catch(e){info('ما قدرت أفتحه ('+e.message+')')}
-      }else if(change({film:x.grandparentTitle?x.grandparentTitle+' · '+x.title:x.title,dur:(x.duration||7200000)/1000,rk:String(x.ratingKey),srv:s.id,playing:false,pos:0})){
+      }else if(change({film:x.grandparentTitle?x.grandparentTitle+' · '+x.title:x.title,dur:(x.duration||7200000)/1000,rk:String(x.ratingKey),srv:s.id,sv:0,playing:false,pos:0})){
         credsAt=0;sendCreds();$('list').replaceChildren();info('');openPlayer();
       }};
     return b}));
+}
+async function recent(){
+  const all=(await Promise.all(srvs.map(async s=>{
+    try{const d=await get(s.uri+'/library/recentlyAdded?X-Plex-Container-Start=0&X-Plex-Container-Size=30',s.tok);
+      return (d.MediaContainer.Metadata||[]).filter(x=>['movie','show','season','episode'].includes(x.type)).map(x=>({x,s}))}
+    catch{return []}}))).flat();
+  if(all.length&&!$('sq').value)show(all);
 }
 $('sf').onsubmit=async e=>{e.preventDefault();
   const q=$('sq').value.trim();if(!q)return;
@@ -336,11 +374,16 @@ $('px').onclick=pxLogin;
 
 /* player */
 const v=$('vid');
+const QS=[['أعلى جودة',20000,'3840x2160'],['1080p',8000,'1920x1080'],['720p',4000,'1280x720'],['480p (نت ضعيف)',1500,'854x480']];
+let pref={q:1,sub:true,size:100}; try{pref={...pref,...JSON.parse(store.get('wt-pref')||'{}')}}catch{}
+if(!QS[pref.q])pref.q=1;
+let gen=0;
+const lkey=()=>[st.rk,st.srv,st.sv||0,pref.q,pref.sub,pref.size].join('|');
 let loaded=null,hls=null,failAt=0,busy=false,want=false,uiT,rotated=false;
 function unload(){if(hls){hls.destroy();hls=null}v.onerror=null;v.removeAttribute('src');v.load();loaded=null;$('tap').hidden=true}
 function load(s,rk){
-  unload();loaded=rk+'@'+s.id;
-  const q=new URLSearchParams({path:'/library/metadata/'+rk,protocol:'hls',mediaIndex:0,partIndex:0,directPlay:0,directStream:1,directStreamAudio:1,fastSeek:1,subtitles:'burn',maxVideoBitrate:8000,videoResolution:'1920x1080',location:'wan',session:pxId+'-'+rk,'X-Plex-Session-Identifier':pxId+'-'+rk,'X-Plex-Client-Identifier':pxId,'X-Plex-Product':'Watch Together','X-Plex-Platform':'Chrome','X-Plex-Token':s.tok});
+  unload();loaded=lkey();const sess=pxId+'-'+rk+'-'+(++gen);
+  const q=new URLSearchParams({path:'/library/metadata/'+rk,protocol:'hls',mediaIndex:0,partIndex:0,directPlay:0,directStream:1,directStreamAudio:1,fastSeek:1,subtitles:pref.sub?'burn':'none',subtitleSize:pref.size,maxVideoBitrate:QS[pref.q][1],videoResolution:QS[pref.q][2],location:'wan',session:sess,'X-Plex-Session-Identifier':sess,'X-Plex-Client-Identifier':pxId,'X-Plex-Product':'Watch Together','X-Plex-Platform':'Chrome','X-Plex-Token':s.tok});
   const url=s.uri+'/video/:/transcode/universal/start.m3u8?'+q;
   const bad=()=>{unload();failAt=Date.now();closePlayer();toast('الفلم ما رضى يشتغل، جرب فلم ثاني أو متصفح ثاني')};
   if(window.Hls&&Hls.isSupported()){
@@ -364,12 +407,12 @@ $('chatBtn').onclick=()=>{$('pc').hidden=!$('pc').hidden};
 $('pp').onclick=()=>{
   if(!st)return;
   if(st.playing)change({playing:false});
-  else{change({playing:true,pos:pos()>=st.dur-1?0:pos()});if($('tap').hidden)v.play().catch(()=>{})}
+  else{change({playing:true,pos:pos()>=st.dur-1?0:pos(),at:Date.now()+3000});if($('tap').hidden){v.muted=true;v.play().then(()=>{if(Date.now()<st.at)v.pause();v.muted=false},()=>{v.muted=false})}}
   poke();
 };
 let drag=false;
 $('bar').oninput=()=>{drag=true;poke()};
-$('bar').onchange=()=>{drag=false;change({pos:+$('bar').value})};
+$('bar').onchange=()=>{drag=false;change({pos:+$('bar').value,at:Math.max(Date.now(),st.at)})};
 $('tap').onclick=()=>{$('tap').hidden=true;v.play().catch(()=>$('tap').hidden=false)};
 setInterval(()=>{
   const has=!!(st&&st.rk);
@@ -380,14 +423,65 @@ setInterval(()=>{
   $('open').disabled=!srv||srv.id!=st.srv;
   $('open').textContent=$('open').disabled?(host?'اربط بليكس أول':'ننتظر الهوست...'):'🍿 افتح الفلم';
   if(!srv||srv.id!=st.srv||!want){if(!v.paused)v.pause();return}
-  if(loaded!=st.rk+'@'+st.srv){if(Date.now()-failAt<15000)return;load(srv,st.rk)}
-  const p=pos(),run=st.playing&&p<st.dur;
+  if(loaded!=lkey()){if(Date.now()-failAt<15000)return;load(srv,st.rk)}
+  const p=pos(),wait=st.playing?st.at-Date.now():0,run=st.playing&&wait<=0&&p<st.dur;
+  const n=wait>0?String(Math.min(3,Math.ceil(wait/1000))):run&&v.readyState<3&&$('tap').hidden?'load':'';
+  if($('count')._n!==n){$('count')._n=n;$('count').replaceChildren();
+    if(n){const e=document.createElement(n=='load'?'i':'span');if(n!='load')e.textContent=n;$('count').append(e)}}
+  $('player').classList.toggle('wait',!!n);
   $('pp').textContent=st.playing?'⏸️':'▶️';
   if(!drag){$('bar').max=Math.floor(st.dur);$('bar').value=Math.floor(p)}
-  if(v.readyState>0&&!v.seeking&&Math.abs(v.currentTime-p)>(run?2:.7))v.currentTime=p;
+  const drift=p-v.currentTime;
+  if(v.readyState>0&&!v.seeking&&Math.abs(drift)>(run?2.5:.7))v.currentTime=p;
+  v.playbackRate=run&&Math.abs(drift)>.4&&Math.abs(drift)<=2.5?(drift>0?1.06:.94):1;
   if(run){if(v.paused&&$('tap').hidden&&!busy){busy=true;Promise.resolve(v.play()).catch(e=>{if(e.name=='NotAllowedError')$('tap').hidden=false}).finally(()=>busy=false)}}
   else if(!v.paused)v.pause();
 },400);
+
+/* double tap */
+let tapT=0,tapSide=0;
+function skip(d){
+  if(!st||!st.rk)return;
+  if(!change({pos:Math.min(st.dur,Math.max(0,pos()+d)),at:Math.max(Date.now(),st.at)}))return;
+  const e=document.createElement('div');e.className='skip';e.textContent=d>0?'10 ⏩':'⏪ 10';
+  e.style[d>0?'right':'left']='10%';$('player').append(e);setTimeout(()=>e.remove(),800);
+}
+$('player').addEventListener('pointerup',e=>{
+  if(e.target!=$('ui')&&e.target!=v)return;
+  $('opts').hidden=true;
+  const x=e.offsetX/e.target.clientWidth,side=x>.6?1:x<.4?-1:0,now=Date.now();
+  if(side&&side==tapSide&&now-tapT<350){skip(side*10);tapT=0}else{tapT=now;tapSide=side}
+});
+/* settings */
+function savePref(){store.set('wt-pref',JSON.stringify(pref));failAt=0;drawOpts()}
+async function drawOpts(){
+  const box=$('opts');box.replaceChildren();
+  const sec=t=>{const h=document.createElement('h4'),d=document.createElement('div');h.textContent=t;box.append(h,d);return d};
+  const opt=(d,t,on,f)=>{const b=document.createElement('button');b.textContent=t;b.className=on?'sel':'';b.onclick=f;d.append(b)};
+  let d=sec('الجودة (عندك انت)');
+  QS.forEach((q,i)=>opt(d,q[0],pref.q==i,()=>{pref.q=i;savePref()}));
+  d=sec('حجم الترجمة (عندك انت)');
+  [['صغير',75],['وسط',100],['كبير',150]].forEach(([t,z])=>opt(d,t,pref.size==z,()=>{pref.size=z;savePref()}));
+  d=sec('الترجمة');
+  opt(d,'بدون (عندك انت)',!pref.sub,()=>{pref.sub=false;savePref()});
+  if(!srv||!st)return;
+  const s=srv,rk=st.rk;
+  try{
+    const m=await get(s.uri+'/library/metadata/'+rk,s.tok);
+    const part=m.MediaContainer.Metadata[0].Media[0].Part[0];
+    const subs=(part.Stream||[]).filter(x=>x.streamType==3);
+    if(!d.isConnected)return;
+    if(!subs.length)opt(d,'هذا الفلم ما فيه ترجمة بالسيرفر',false,null);
+    subs.forEach(x=>opt(d,x.extendedDisplayTitle||x.displayTitle||x.language||'ترجمة',pref.sub&&x.selected,async()=>{
+      try{
+        const r=await fetch(s.uri+'/library/parts/'+part.id+'?allParts=1&subtitleStreamID='+x.id,{method:'PUT',headers:pxH(s.tok)});
+        if(!r.ok)throw Error(r.status);
+        pref.sub=true;change({sv:(st.sv||0)+1});savePref();
+      }catch(e){toast('السيرفر ما رضى يغير الترجمة ('+e.message+')')}
+    }));
+  }catch(e){if(d.isConnected)opt(d,'ما قدرت أجيب الترجمات',false,null)}
+}
+$('set').onclick=()=>{$('opts').hidden=!$('opts').hidden;if(!$('opts').hidden)drawOpts()};
 
 /* session */
 async function enter(){
