@@ -116,7 +116,22 @@ body.has .seek{margin-top:10px}
 <div id="toast"></div>
 <script>
 const $=id=>document.getElementById(id);
-const BROKER='wss://broker.emqx.io:8084/mqtt';
+const BROKERS=['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt','wss://test.mosquitto.org:8081/mqtt'];
+const seen=new Set();
+function multi(onUp,onDown,onMsg){
+  const cs=BROKERS.map(u=>mqtt.connect(u,{clientId:'sawa_'+me,reconnectPeriod:2000,keepalive:15,connectTimeout:8000}));
+  cs.forEach(k=>{
+    k.on('connect',()=>k.subscribe(['state','event','here','chat'].map(T),{qos:1},()=>onUp(k)));
+    k.on('close',()=>{if(!cs.some(x=>x.connected))onDown()});
+    k.on('error',()=>{});
+    k.on('message',(t,b)=>{let d;try{d=JSON.parse(b)}catch{return}
+      if(d.mid){if(seen.has(d.mid))return;seen.add(d.mid)}
+      onMsg(t,d)});
+  });
+  return{get connected(){return cs.some(x=>x.connected)},
+    publish(t,m,o){const d=JSON.parse(m);if(t!=T('state'))d.mid=Math.random().toString(36).slice(2);
+      cs.forEach(x=>x.connected&&x.publish(t,JSON.stringify(d),o))}};
+}
 const me=Math.random().toString(36).slice(2,10);
 const store={get(k){try{return localStorage.getItem(k)}catch{return null}},set(k,v){try{localStorage.setItem(k,v)}catch{}}};
 let room=new URLSearchParams(location.search).get('r'), c, st=null, name='', peers={}, actx, vibT, lock, initial=null;
@@ -163,15 +178,13 @@ function enter(){
   if(!window.mqtt)return toast('ما تحمّلت مكتبة الاتصال، تأكد من النت');
   history.replaceState(null,'','?r='+room);
   $('home').classList.remove('on');$('room').classList.add('on');
-  c=mqtt.connect(BROKER,{clientId:'sawa_'+me,reconnectPeriod:2000,keepalive:20});
-  c.on('connect',()=>{
+  c=multi(k=>{
     $('dot').classList.add('ok');$('net').textContent='متصل';
-    c.subscribe([T('state'),T('event'),T('here'),T('chat')],{qos:1},()=>{
-      if(initial){st=initial;initial=null;c.publish(T('state'),JSON.stringify(st),{qos:1,retain:true});render()}
-      hello()});
-  });
-  c.on('close',()=>{$('dot').classList.remove('ok');$('net').textContent='يعيد الاتصال...'});
-  c.on('message',(t,b)=>{let d;try{d=JSON.parse(b)}catch{return}
+    if(initial){st=initial;initial=null;render()}
+    if(st)k.publish(T('state'),JSON.stringify(st),{qos:1,retain:true});
+    else setTimeout(()=>{if(!st){st={film:'اختاروا فلم',dur:7200,pos:0,at:Date.now(),playing:false,v:0,by:''};render()}},3500);
+    hello();
+  },()=>{$('dot').classList.remove('ok');$('net').textContent='يعيد الاتصال...'},(t,d)=>{
     if(t==T('state')){
       if(typeof d.dur!='number'||typeof d.pos!='number')return;
       if(!st||d.v>st.v||(d.v==st.v&&d.by>st.by)){st=d;render()}
@@ -182,6 +195,7 @@ function enter(){
     }else if(t==T('here')&&d.id!=me){
       const fresh=!peers[d.id];peers[d.id]={name:String(d.name).slice(0,32),t:Date.now()};if(fresh)hello();
     }});
+  setTimeout(()=>{if(!c.connected)$('net').textContent='ما قدرت أتصل، جرب تغير الشبكة أو طفّ الـ VPN'},12000);
   wake();
 }
 function addMsg(d){
