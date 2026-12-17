@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0b0b10">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<title>سوا — نتابع مع بعض</title>
+<title>Watch Together</title>
 <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.4/dist/mqtt.min.js"></script>
 <style>
 *{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
@@ -44,14 +44,25 @@ button:active{transform:scale(.96)}
 #alert button{background:#fff;color:#111;margin-top:36px;padding:18px 46px;font-size:20px}
 #toast{position:fixed;bottom:28px;left:50%;transform:translateX(-50%);background:#fff;color:#111;padding:10px 18px;border-radius:99px;opacity:0;pointer-events:none;transition:.3s;font-size:14px}
 #toast.on{opacity:1}
+.chat{margin-top:16px;padding:12px}
+#msgs{height:220px;overflow-y:auto;display:flex;flex-direction:column;gap:8px;margin-bottom:10px}
+#msgs:empty::before{content:'💬 سولفوا هنا';color:#a49bae;margin:auto}
+.msg{max-width:82%;align-self:flex-end;background:#ffffff12;border-radius:16px;padding:8px 12px;overflow-wrap:anywhere}
+.msg.me{align-self:flex-start;background:#a6309b66}
+.msg small{display:block;font-size:11px;color:#a49bae;margin-bottom:2px}
+#cf{display:flex;gap:8px}#cf input{min-width:0}
+.ch{border:2px solid transparent}.ch b{display:block;font-size:58px;margin-bottom:6px}
+.ch.sel{border-color:#e5484d;background:#e5484d22}
 </style>
 </head>
 <body>
 <main>
 <section class="scr on" id="home">
-  <h1>سوا 🎬</h1><p class="sub">شاشتين.. فلم واحد</p>
+  <h1 dir="ltr" style="font-size:34px">Watch Together 🎬</h1><p class="sub">شاشتين.. فلم واحد</p>
   <div class="card">
-    <label>اسمك</label><input id="name" placeholder="مثلاً: محمد" maxlength="20">
+    <label>اختر شخصيتك</label>
+    <div class="row" id="chars"><button type="button" class="ch" data-e="🦇" data-n="باتمان"><b>🦇</b>باتمان</button><button type="button" class="ch" data-e="🐈‍⬛" data-n="كات وومن"><b>🐈‍⬛</b>كات وومن</button></div>
+    <label>اسمك (اختياري)</label><input id="name" placeholder="مثلاً: محمد" maxlength="20">
     <div id="createBox">
       <label>اسم الفلم</label><input id="film" placeholder="Interstellar" maxlength="60">
       <div class="row">
@@ -74,6 +85,7 @@ button:active{transform:scale(.96)}
   <div class="row seek" dir="ltr"><button data-s="-60">−1د</button><button data-s="-10">−10ث</button><button data-s="10">+10ث</button><button data-s="60">+1د</button></div>
   <div class="row"><button id="jump">🎯 حدد الدقيقة</button><button id="reset">↺ من البداية</button></div>
   <div id="peers"></div>
+  <div class="card chat"><div id="msgs"></div><form id="cf"><input id="ci" placeholder="اكتب رسالة..." maxlength="500" autocomplete="off"><button>إرسال</button></form></div>
   <div class="row"><button id="share">🔗 ارسل الرابط</button><button id="test">📳 جرب التنبيه</button></div>
 </section>
 </main>
@@ -119,8 +131,11 @@ function send(patch,kind){
   render();
 }
 function hello(){c&&c.connected&&c.publish(T('here'),JSON.stringify({id:me,name}))}
+let ch=null;
+document.querySelectorAll('.ch').forEach(b=>b.onclick=()=>{ch=b;document.querySelectorAll('.ch').forEach(x=>x.classList.toggle('sel',x==b))});
 function enter(){
-  name=$('name').value.trim()||'صديقك';store.set('sawa-name',name);
+  const raw=$('name').value.trim();store.set('sawa-name',raw);
+  name=ch.dataset.e+' '+(raw||ch.dataset.n);
   try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();actx.resume()}catch{}
   if(!window.mqtt)return toast('ما تحمّلت مكتبة الاتصال، تأكد من النت');
   history.replaceState(null,'','?r='+room);
@@ -128,7 +143,7 @@ function enter(){
   c=mqtt.connect(BROKER,{clientId:'sawa_'+me,reconnectPeriod:2000,keepalive:20});
   c.on('connect',()=>{
     $('dot').classList.add('ok');$('net').textContent='متصل';
-    c.subscribe([T('state'),T('event'),T('here')],{qos:1},()=>{
+    c.subscribe([T('state'),T('event'),T('here'),T('chat')],{qos:1},()=>{
       if(initial){st=initial;initial=null;c.publish(T('state'),JSON.stringify(st),{qos:1,retain:true});render()}
       hello()});
   });
@@ -138,12 +153,28 @@ function enter(){
       if(typeof d.dur!='number'||typeof d.pos!='number')return;
       if(!st||d.v>st.v||(d.v==st.v&&d.by>st.by)){st=d;render()}
     }else if(t==T('event')){
-      if(d.by!=me&&(d.kind=='play'||d.kind=='pause'))setTimeout(()=>showAlert(d.kind,String(d.name).slice(0,20)),120);
+      if(d.by!=me&&(d.kind=='play'||d.kind=='pause'))setTimeout(()=>showAlert(d.kind,String(d.name).slice(0,32)),120);
+    }else if(t==T('chat')){
+      addMsg(d);
     }else if(t==T('here')&&d.id!=me){
-      const fresh=!peers[d.id];peers[d.id]={name:String(d.name).slice(0,20),t:Date.now()};if(fresh)hello();
+      const fresh=!peers[d.id];peers[d.id]={name:String(d.name).slice(0,32),t:Date.now()};if(fresh)hello();
     }});
   wake();
 }
+function addMsg(d){
+  const e=document.createElement('div'),h=document.createElement('small'),x=document.createElement('span');
+  e.className='msg'+(d.by==me?' me':'');
+  h.textContent=String(d.name).slice(0,32)+' · '+fmt(Number(d.pos)||0);
+  x.textContent=String(d.text).slice(0,500);x.dir='auto';
+  e.append(h,x);$('msgs').append(e);$('msgs').scrollTop=1e9;
+  if(d.by!=me){buzz(150);beep(false);toast('💬 '+String(d.name).slice(0,32))}
+}
+$('cf').onsubmit=ev=>{ev.preventDefault();
+  const text=$('ci').value.trim();if(!text)return;
+  if(!c||!c.connected)return toast('ما فيه اتصال');
+  c.publish(T('chat'),JSON.stringify({by:me,name,text,pos:pos()}),{qos:1});
+  $('ci').value='';
+};
 async function wake(){try{lock=await navigator.wakeLock.request('screen')}catch{}}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&c){wake();hello()}});
 function render(){
@@ -165,12 +196,13 @@ setInterval(()=>{render();
 setInterval(hello,8000);
 $('create').onclick=()=>{
   const dur=(+$('h').value||0)*3600+(+$('m').value||0)*60;
+  if(!ch)return toast('اختر شخصيتك');
   if(dur<=0)return toast('حط مدة الفلم');
   room=Array.from(crypto.getRandomValues(new Uint8Array(12)),x=>(x%36).toString(36)).join('');
   initial={film:$('film').value.trim()||'فلمنا',dur,pos:0,at:Date.now(),playing:false,v:1,by:me};
   enter();
 };
-$('join').onclick=enter;
+$('join').onclick=()=>ch?enter():toast('اختر شخصيتك');
 $('pp').onclick=()=>{
   if(st.playing)return send({playing:false},'pause');
   const p=pos()>=st.dur?0:pos();
@@ -186,7 +218,7 @@ $('jump').onclick=()=>{
 };
 $('reset').onclick=()=>st&&confirm('ترجع للبداية عند الكل؟')&&send({playing:false,pos:0},'pause');
 $('share').onclick=async()=>{
-  try{if(navigator.share)return await navigator.share({title:'نتابع سوا 🎬',url:location.href});
+  try{if(navigator.share)return await navigator.share({title:'Watch Together 🎬',url:location.href});
   await navigator.clipboard.writeText(location.href);toast('انتسخ الرابط')}catch(e){if(e.name!='AbortError')prompt('انسخ الرابط',location.href)}
 };
 $('test').onclick=()=>showAlert('pause','تجربة..');
