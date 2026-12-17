@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b0b10">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>سوا — نتابع مع بعض</title>
+<script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.4/dist/mqtt.min.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+body{font-family:system-ui,-apple-system,sans-serif;background:radial-gradient(circle at 50% -10%,#2a1b3d,#0b0b10 60%) fixed;color:#f5f3f7;min-height:100dvh;display:flex;justify-content:center;padding:calc(20px + env(safe-area-inset-top)) 18px calc(24px + env(safe-area-inset-bottom))}
+main{width:100%;max-width:430px}
+.scr{display:none}.scr.on{display:block}
+h1{text-align:center;font-size:44px;margin:28px 0 4px}
+.sub{text-align:center;color:#a49bae;margin-bottom:28px}
+.card{background:#ffffff0a;border:1px solid #ffffff14;border-radius:24px;padding:18px;margin-bottom:14px}
+label{display:block;font-size:13px;color:#a49bae;margin:12px 0 6px}
+input{width:100%;background:#0008;border:1px solid #ffffff1a;border-radius:14px;color:#fff;padding:14px;font-size:16px;outline:0}
+.row{display:flex;gap:10px}.row>*{flex:1}
+button{border:0;border-radius:16px;padding:15px;font-size:16px;font-weight:600;color:#fff;background:#ffffff12;cursor:pointer;font-family:inherit;transition:transform .1s}
+button:active{transform:scale(.96)}
+.pri{background:linear-gradient(135deg,#e5484d,#a6309b);width:100%;margin-top:16px}
+.top{display:flex;justify-content:space-between;align-items:center;font-size:13px;color:#a49bae}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#e5484d;margin-left:6px}.dot.ok{background:#30a46c}
+#title{text-align:center;font-size:22px;margin:22px 0 14px}
+.ring{position:relative;width:min(300px,82vw);margin:auto}
+.ring svg{width:100%;transform:rotate(-90deg)}
+.ring .in{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+#time{font-size:52px;font-weight:700;font-variant-numeric:tabular-nums;direction:ltr}
+#rem{color:#a49bae;font-size:14px}
+#state{margin-top:8px;font-size:14px}
+#pp{width:100%;font-size:22px;padding:22px;margin:22px 0 10px;border-radius:22px}
+.seek{margin-bottom:10px}
+#peers{text-align:center;font-size:14px;color:#a49bae;margin:14px}
+#alert{position:fixed;inset:0;z-index:9;display:none;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:28px;animation:flash .6s infinite}
+#alert.on{display:flex}
+#alert.go{animation:none;background:#12834b}
+@keyframes flash{0%,100%{background:#d11a2a}50%{background:#4a0008}}
+#aIcon{font-size:130px;animation:sh .25s infinite}
+@keyframes sh{25%{transform:rotate(-8deg)}75%{transform:rotate(8deg)}}
+#aText{font-size:34px;font-weight:800;margin:14px}
+#aSub{font-size:20px;opacity:.9}
+#alert button{background:#fff;color:#111;margin-top:36px;padding:18px 46px;font-size:20px}
+#toast{position:fixed;bottom:28px;left:50%;transform:translateX(-50%);background:#fff;color:#111;padding:10px 18px;border-radius:99px;opacity:0;pointer-events:none;transition:.3s;font-size:14px}
+#toast.on{opacity:1}
+</style>
+</head>
+<body>
+<main>
+<section class="scr on" id="home">
+  <h1>سوا 🎬</h1><p class="sub">شاشتين.. فلم واحد</p>
+  <div class="card">
+    <label>اسمك</label><input id="name" placeholder="مثلاً: محمد" maxlength="20">
+    <div id="createBox">
+      <label>اسم الفلم</label><input id="film" placeholder="Interstellar" maxlength="60">
+      <div class="row">
+        <div><label>ساعات</label><input id="h" type="number" inputmode="numeric" value="2" min="0"></div>
+        <div><label>دقائق</label><input id="m" type="number" inputmode="numeric" value="0" min="0"></div>
+      </div>
+      <button class="pri" id="create">إنشاء جلسة</button>
+    </div>
+    <div id="joinBox" hidden><button class="pri" id="join">دخول الجلسة 🍿</button></div>
+  </div>
+</section>
+<section class="scr" id="room">
+  <div class="top"><span><i class="dot" id="dot"></i><span id="net">يتصل...</span></span><button id="leave">خروج</button></div>
+  <h2 id="title">...</h2>
+  <div class="ring">
+    <svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="46" fill="none" stroke="#ffffff12" stroke-width="4"/><circle id="arc" cx="50" cy="50" r="46" fill="none" stroke="#e5484d" stroke-width="4" stroke-linecap="round" stroke-dasharray="289" stroke-dashoffset="289"/></svg>
+    <div class="in"><div id="time">0:00:00</div><div id="rem"></div><div id="state"></div></div>
+  </div>
+  <button id="pp" disabled>...</button>
+  <div class="row seek" dir="ltr"><button data-s="-60">−1د</button><button data-s="-10">−10ث</button><button data-s="10">+10ث</button><button data-s="60">+1د</button></div>
+  <div class="row"><button id="jump">🎯 حدد الدقيقة</button><button id="reset">↺ من البداية</button></div>
+  <div id="peers"></div>
+  <div class="row"><button id="share">🔗 ارسل الرابط</button><button id="test">📳 جرب التنبيه</button></div>
+</section>
+</main>
+<div id="alert"><div id="aIcon"></div><div id="aText"></div><div id="aSub"></div><button id="ok">تمام 👍</button></div>
+<div id="toast"></div>
+<script>
+const $=id=>document.getElementById(id);
+const BROKER='wss://broker.emqx.io:8084/mqtt';
+const me=Math.random().toString(36).slice(2,10);
+const store={get(k){try{return localStorage.getItem(k)}catch{return null}},set(k,v){try{localStorage.setItem(k,v)}catch{}}};
+let room=new URLSearchParams(location.search).get('r'), c, st=null, name='', peers={}, actx, vibT, lock, initial=null;
+if(room){$('createBox').hidden=true;$('joinBox').hidden=false}
+$('name').value=store.get('sawa-name')||'';
+const fmt=s=>{s=Math.floor(Math.max(0,s));return Math.floor(s/3600)+':'+String(Math.floor(s/60)%60).padStart(2,'0')+':'+String(s%60).padStart(2,'0')};
+const pos=()=>!st?0:Math.min(st.dur,st.playing?st.pos+Math.max(0,Date.now()-st.at)/1000:st.pos);
+function toast(t){const e=$('toast');e.textContent=t;e.classList.add('on');setTimeout(()=>e.classList.remove('on'),2200)}
+function beep(urgent){
+  if(!actx)return; actx.resume();
+  (urgent?[0,.3,.6,.9]:[0,.2]).forEach((d,i)=>{const o=actx.createOscillator(),g=actx.createGain(),t=actx.currentTime+d;
+    o.type='square';o.frequency.value=urgent?(i%2?660:990):700+i*300;
+    g.gain.setValueAtTime(.25,t);g.gain.exponentialRampToValueAtTime(.001,t+.25);
+    o.connect(g).connect(actx.destination);o.start(t);o.stop(t+.26)});
+}
+function buzz(p){try{navigator.vibrate&&navigator.vibrate(p)}catch{}}
+function stopAlert(){clearInterval(vibT);vibT=null;buzz(0);$('alert').classList.remove('on','go')}
+function showAlert(kind,who){
+  stopAlert();
+  const a=$('alert'),play=kind=='play';
+  $('aIcon').textContent=play?'▶️':'⏸️';
+  $('aText').textContent=play?who+' شغّل الفلم':who+' وقّف الفلم!';
+  $('aSub').textContent=(play?'شغّل عند ':'وقّف عندك عند ')+fmt(pos());
+  a.classList.add('on');a.classList.toggle('go',play);
+  if(play){buzz([400,150,400]);beep(false);vibT=setTimeout(stopAlert,4500)}
+  else{let n=0;const f=()=>{if(++n>15)return clearInterval(vibT);buzz([700,120,700,120,900]);beep(true)};f();vibT=setInterval(f,2700)}
+}
+$('ok').onclick=stopAlert;
+const T=k=>'sawa-sync/v1/'+room+'/'+k;
+function send(patch,kind){
+  if(!c||!c.connected||!st)return toast('ما فيه اتصال');
+  st={...st,pos:pos(),at:Date.now(),...patch,v:st.v+1,by:me};
+  c.publish(T('state'),JSON.stringify(st),{qos:1,retain:true});
+  if(kind)c.publish(T('event'),JSON.stringify({kind,by:me,name}),{qos:1});
+  render();
+}
+function hello(){c&&c.connected&&c.publish(T('here'),JSON.stringify({id:me,name}))}
+function enter(){
+  name=$('name').value.trim()||'صديقك';store.set('sawa-name',name);
+  try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();actx.resume()}catch{}
+  if(!window.mqtt)return toast('ما تحمّلت مكتبة الاتصال، تأكد من النت');
+  history.replaceState(null,'','?r='+room);
+  $('home').classList.remove('on');$('room').classList.add('on');
+  c=mqtt.connect(BROKER,{clientId:'sawa_'+me,reconnectPeriod:2000,keepalive:20});
+  c.on('connect',()=>{
+    $('dot').classList.add('ok');$('net').textContent='متصل';
+    c.subscribe([T('state'),T('event'),T('here')],{qos:1},()=>{
+      if(initial){st=initial;initial=null;c.publish(T('state'),JSON.stringify(st),{qos:1,retain:true});render()}
+      hello()});
+  });
+  c.on('close',()=>{$('dot').classList.remove('ok');$('net').textContent='يعيد الاتصال...'});
+  c.on('message',(t,b)=>{let d;try{d=JSON.parse(b)}catch{return}
+    if(t==T('state')){
+      if(typeof d.dur!='number'||typeof d.pos!='number')return;
+      if(!st||d.v>st.v||(d.v==st.v&&d.by>st.by)){st=d;render()}
+    }else if(t==T('event')){
+      if(d.by!=me&&(d.kind=='play'||d.kind=='pause'))setTimeout(()=>showAlert(d.kind,String(d.name).slice(0,20)),120);
+    }else if(t==T('here')&&d.id!=me){
+      const fresh=!peers[d.id];peers[d.id]={name:String(d.name).slice(0,20),t:Date.now()};if(fresh)hello();
+    }});
+  wake();
+}
+async function wake(){try{lock=await navigator.wakeLock.request('screen')}catch{}}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&c){wake();hello()}});
+function render(){
+  if(!st)return;
+  const p=pos();
+  $('title').textContent=st.film;$('time').textContent=fmt(p);
+  $('rem').textContent='باقي '+fmt(st.dur-p)+' من '+fmt(st.dur);
+  $('arc').style.strokeDashoffset=289*(1-p/st.dur);
+  const wait=st.playing?Math.ceil((st.at-Date.now())/1000):0;
+  $('state').textContent=p>=st.dur?'🏁 خلص الفلم':wait>0?'جهّز.. '+wait:st.playing?'🟢 شغال':'⏸️ موقف';
+  $('pp').disabled=false;
+  $('pp').textContent=st.playing?'⏸️ وقّف للكل':(st.pos==0?'▶️ ابدأ (عد 3 ثواني)':'▶️ كمّل للكل');
+}
+setInterval(()=>{render();
+  for(const k in peers)if(Date.now()-peers[k].t>25000)delete peers[k];
+  const n=Object.values(peers).map(p=>p.name);
+  $('peers').textContent=n.length?'👥 معك: '+n.join('، '):'👤 لحالك بالجلسة.. ارسل الرابط';
+},250);
+setInterval(hello,8000);
+$('create').onclick=()=>{
+  const dur=(+$('h').value||0)*3600+(+$('m').value||0)*60;
+  if(dur<=0)return toast('حط مدة الفلم');
+  room=Array.from(crypto.getRandomValues(new Uint8Array(12)),x=>(x%36).toString(36)).join('');
+  initial={film:$('film').value.trim()||'فلمنا',dur,pos:0,at:Date.now(),playing:false,v:1,by:me};
+  enter();
+};
+$('join').onclick=enter;
+$('pp').onclick=()=>{
+  if(st.playing)return send({playing:false},'pause');
+  const p=pos()>=st.dur?0:pos();
+  send({playing:true,pos:p,at:Date.now()+(p==0?3000:0)},'play');
+};
+document.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>st&&send({pos:Math.min(st.dur,Math.max(0,pos()+ +b.dataset.s))}));
+$('jump').onclick=()=>{
+  if(!st)return;
+  const x=prompt('اكتب الوقت (ساعة:دقيقة:ثانية)',fmt(pos()));if(!x)return;
+  const s=x.split(':').reduce((a,n)=>a*60+Number(n),0);
+  if(!isFinite(s)||s<0||s>st.dur)return toast('وقت غير صحيح');
+  send({pos:s});
+};
+$('reset').onclick=()=>st&&confirm('ترجع للبداية عند الكل؟')&&send({playing:false,pos:0},'pause');
+$('share').onclick=async()=>{
+  try{if(navigator.share)return await navigator.share({title:'نتابع سوا 🎬',url:location.href});
+  await navigator.clipboard.writeText(location.href);toast('انتسخ الرابط')}catch(e){if(e.name!='AbortError')prompt('انسخ الرابط',location.href)}
+};
+$('test').onclick=()=>showAlert('pause','تجربة..');
+$('leave').onclick=()=>{location.href=location.pathname};
+</script>
+</body>
+</html>
