@@ -124,6 +124,12 @@ main{max-width:720px}
 #opts div{display:flex;flex-direction:column;gap:6px}
 #opts button{background:#ffffff0d;font-size:14px;padding:11px 14px;text-align:start;border-radius:14px;border:1.5px solid transparent}
 #opts button.sel{border-color:var(--c);background:color-mix(in srgb,var(--c) 20%,transparent)}
+@supports not (color:color-mix(in srgb,red 50%,blue)){
+body{background:#060608}
+.pri,.cf button{background:var(--c);box-shadow:none}
+#chars button.sel{box-shadow:none}
+#opts button.sel{background:#ffffff24}
+}
 </style>
 </head>
 <body>
@@ -170,6 +176,8 @@ main{max-width:720px}
 <div id="alert" hidden><div class="av" id="aAv"></div><div id="aText"></div><button id="ok">تمام 👍</button></div>
 <div id="toast"></div>
 <script>
+if(!AbortSignal.timeout)AbortSignal.timeout=ms=>{const a=new AbortController();setTimeout(()=>a.abort(),ms);return a.signal};
+if(!Element.prototype.replaceChildren)Element.prototype.replaceChildren=function(...n){while(this.firstChild)this.removeChild(this.firstChild);this.append(...n)};
 const $=id=>document.getElementById(id);
 const AV=[
 `<svg viewBox="0 0 120 120"><defs><radialGradient id="g0" cx=".75" cy=".15" r="1"><stop offset="0" stop-color="#3a4466"/><stop offset="1" stop-color="#090b14"/></radialGradient><linearGradient id="h0" x2="0" y2="1"><stop offset="0" stop-color="#2b3247"/><stop offset="1" stop-color="#10131f"/></linearGradient></defs><rect width="120" height="120" fill="url(#g0)"/><circle cx="92" cy="26" r="15" fill="#f3ead0"/><path d="M8 120Q10 88 36 80L60 92 84 80Q110 88 112 120z" fill="#151a2a"/><path d="M60 10C28 12 22 46 26 70L34 92 60 104 86 92 94 70C98 46 92 12 60 10z" fill="url(#h0)" stroke="#59627f" stroke-width="1.5"/><path d="M60 28C40 28 36 46 38 64Q42 86 60 92Q78 86 82 64C84 46 80 28 60 28z" fill="#05060a"/><path d="M42 53l14 4-2 6-10-2zM78 53l-14 4 2 6 10-2z" fill="#ffc857"/><path d="M38 72Q60 84 82 72L80 88Q60 102 40 88z" fill="#8f1d2c"/><path d="M76 86l16 30-14-4-8-20z" fill="#6f1421"/></svg>`,
@@ -451,6 +459,20 @@ $('player').addEventListener('pointerup',e=>{
   $('opts').hidden=true;
   const x=e.offsetX/e.target.clientWidth,side=x>.6?1:x<.4?-1:0,now=Date.now();
   if(side&&side==tapSide&&now-tapT<350){skip(side*10);tapT=0}else{tapT=now;tapSide=side}
+});
+/* laptop keys + TV remote */
+$('player').addEventListener('mousemove',poke);
+addEventListener('keydown',e=>{
+  if($('player').hidden||/INPUT|TEXTAREA/.test(e.target.tagName)||e.repeat||e.ctrlKey||e.metaKey)return;
+  if(!$('opts').hidden||!$('pc').hidden||!$('alert').hidden)return;
+  const k=e.key,n=e.keyCode;
+  if(k=='ArrowRight'||n==417)skip(10);
+  else if(k=='ArrowLeft'||n==412)skip(-10);
+  else if(k==' '||(k=='Enter'&&e.target.tagName!='BUTTON')||k=='MediaPlayPause'||n==10252)$('pp').click();
+  else if(n==415){if(st&&!st.playing)$('pp').click()}
+  else if(n==19){if(st&&st.playing)$('pp').click()}
+  else return;
+  e.preventDefault();poke();
 });
 /* settings */
 function savePref(){store.set('wt-pref',JSON.stringify(pref));failAt=0;drawOpts()}
