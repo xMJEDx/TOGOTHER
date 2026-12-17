@@ -6,6 +6,7 @@
 <meta name="theme-color" content="#0b0b10">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>Watch Together</title>
+<script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.20/dist/hls.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.4/dist/mqtt.min.js"></script>
 <style>
 *{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
@@ -57,6 +58,18 @@ button:active{transform:scale(.96)}
 #pxList button{display:block;width:100%;margin-top:8px;font-size:14px;border:2px solid transparent}
 #pxList button.sel{border-color:#e5a00d}
 #pxInfo{font-size:13px;color:#a49bae;text-align:center}#pxInfo:not(:empty){margin-top:10px}
+[hidden]{display:none!important}
+#sf{display:flex;gap:8px;margin-top:10px}#sf input{min-width:0}
+#pxList{max-height:300px;overflow-y:auto}
+#player{position:relative;background:#000;border-radius:18px;overflow:hidden;margin-bottom:14px}
+#vid{width:100%;display:block;aspect-ratio:16/9;background:#000}
+#tap{position:absolute;inset:30% 12%;background:#e5484d}
+.pbar{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px}
+.pbar button{padding:10px 16px}#vt{font-variant-numeric:tabular-nums;font-size:14px}
+#player.full{position:fixed;inset:0;z-index:5;border-radius:0;margin:0;display:flex;flex-direction:column;justify-content:center}
+#player.full #vid{flex:1;min-height:0;aspect-ratio:auto}
+body.has .ring,body.has #pp{display:none}
+body.has .seek{margin-top:10px}
 </style>
 </head>
 <body>
@@ -81,6 +94,11 @@ button:active{transform:scale(.96)}
 <section class="scr" id="room">
   <div class="top"><span><i class="dot" id="dot"></i><span id="net">يتصل...</span></span><button id="leave">خروج</button></div>
   <h2 id="title">...</h2>
+  <div id="player" hidden>
+    <video id="vid" playsinline webkit-playsinline></video>
+    <button id="tap" hidden>▶️ اضغط عشان يشتغل عندك</button>
+    <div class="pbar"><button id="vpp"></button><span id="vt" dir="ltr"></span><button id="fs">⛶</button></div>
+  </div>
   <div class="ring">
     <svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="46" fill="none" stroke="#ffffff12" stroke-width="4"/><circle id="arc" cx="50" cy="50" r="46" fill="none" stroke="#e5484d" stroke-width="4" stroke-linecap="round" stroke-dasharray="289" stroke-dashoffset="289"/></svg>
     <div class="in"><div id="time">0:00:00</div><div id="rem"></div><div id="state"></div></div>
@@ -89,7 +107,7 @@ button:active{transform:scale(.96)}
   <div class="row seek" dir="ltr"><button data-s="-60">−1د</button><button data-s="-10">−10ث</button><button data-s="10">+10ث</button><button data-s="60">+1د</button></div>
   <div class="row"><button id="jump">🎯 حدد الدقيقة</button><button id="reset">↺ من البداية</button></div>
   <div id="peers"></div>
-  <div class="card plex"><button id="px" style="width:100%;background:#e5a00d;color:#111">ربط بليكس</button><div id="pxList"></div><div id="pxInfo"></div></div>
+  <div class="card plex"><button id="px" style="width:100%;background:#e5a00d;color:#111">ربط بليكس</button><form id="sf" hidden><input id="sq" placeholder="🔎 دور فلم أو مسلسل" autocomplete="off"><button>بحث</button></form><div id="pxList"></div><div id="pxInfo"></div></div>
   <div class="card chat"><div id="msgs"></div><form id="cf"><input id="ci" placeholder="اكتب رسالة..." maxlength="500" autocomplete="off"><button>إرسال</button></form></div>
   <div class="row"><button id="share">🔗 ارسل الرابط</button><button id="test">📳 جرب التنبيه</button></div>
 </section>
@@ -229,20 +247,20 @@ $('share').onclick=async()=>{
 $('test').onclick=()=>showAlert('pause','تجربة..');
 $('leave').onclick=()=>{location.href=location.pathname};
 
-// ---- Plex ----
-let pxTok=store.get('wt-plex'), pxId=store.get('wt-cid'), pxSrv=null, pxMine=null, pxLast=null, pxTimer;
+// ---- Plex player ----
+let pxTok=store.get('wt-plex'), pxId=store.get('wt-cid'), pxSrvs=[], loaded=null, loading=false, hls=null, failAt=0;
 if(!pxId){pxId='wt-'+Math.random().toString(36).slice(2);store.set('wt-cid',pxId)}
 const pxH=t=>({Accept:'application/json','X-Plex-Product':'Watch Together','X-Plex-Client-Identifier':pxId,...(t?{'X-Plex-Token':t}:{})});
 const info=t=>$('pxInfo').textContent=t;
-const get=async(u,t)=>{const r=await fetch(u,{headers:pxH(t),signal:AbortSignal.timeout(8000)});if(!r.ok)throw Error(r.status);return r.json()};
+const get=async(u,t)=>{const r=await fetch(u,{headers:pxH(t),signal:AbortSignal.timeout(12000)});if(!r.ok)throw Error(r.status);return r.json()};
 async function pxLogin(){
   const w=window.open('');
   try{
     const r=await fetch('https://plex.tv/api/v2/pins?strong=true',{method:'POST',headers:pxH()});
     if(!r.ok)throw Error(r.status);
     const pin=await r.json();
-    const url='https://app.plex.tv/auth#?clientID='+pxId+'&code='+pin.code+'&context%5Bdevice%5D%5Bproduct%5D=Watch%20Together';
-    if(w)w.location=url;else{info('اسمح بالنوافذ المنبثقة وجرب مرة ثانية');return}
+    if(!w)return info('اسمح بالنوافذ المنبثقة وجرب مرة ثانية');
+    w.location='https://app.plex.tv/auth#?clientID='+pxId+'&code='+pin.code+'&context%5Bdevice%5D%5Bproduct%5D=Watch%20Together';
     info('سجل دخولك ببليكس وارجع لهنا...');
     for(let i=0;i<90&&!pxTok;i++){
       await new Promise(z=>setTimeout(z,2000));
@@ -252,43 +270,81 @@ async function pxLogin(){
     store.set('wt-plex',pxTok);pxStart();
   }catch(e){w&&w.close();info('ما قدرت أتصل ببليكس ('+e.message+')')}
 }
-async function pxFind(){
-  const res=await get('https://clients.plex.tv/api/v2/resources?includeHttps=1&includeRelay=1',pxTok);
-  const cand=res.filter(d=>(d.provides||'').includes('server')).flatMap(d=>(d.connections||[]).filter(x=>x.uri.startsWith('https')).map(x=>({uri:x.uri,tok:d.accessToken||pxTok,rank:x.relay?2:x.local?1:0}))).sort((a,b)=>a.rank-b.rank);
-  for(const x of cand)try{await get(x.uri+'/status/sessions',x.tok);return x}catch{}
-  return null;
-}
 async function pxStart(){
   $('px').textContent='فصل بليكس';info('أدور على السيرفر...');
-  try{pxSrv=await pxFind()}catch(e){if(e.message=='401')return pxOut();pxSrv=null}
-  if(!pxTok)return;
-  if(!pxSrv){info('ما وصلت لسيرفر بليكس. تأكد إنه شغال والـ Remote Access مفعل');$('px').textContent='فصل بليكس';return}
-  clearTimeout(pxTimer);pxPoll();
-}
-function pxOut(){pxTok=pxSrv=pxMine=pxLast=null;store.set('wt-plex','');clearTimeout(pxTimer);$('px').textContent='ربط بليكس';$('pxList').replaceChildren();info('')}
-async function pxPoll(){
-  const srv=pxSrv;if(!srv)return;
   try{
-    const list=(await get(srv.uri+'/status/sessions',srv.tok)).MediaContainer.Metadata||[];
-    if(srv!==pxSrv)return;
-    $('pxList').replaceChildren(...list.map(x=>{
-      const b=document.createElement('button'),id=x.Player.machineIdentifier;
-      b.textContent=(x.Player.state=='paused'?'⏸️ ':'▶️ ')+(x.Player.title||x.Player.product)+' — '+x.title+' · '+fmt((x.viewOffset||0)/1000);
-      b.className=id==pxMine?'sel':'';
-      b.onclick=()=>{pxMine=id;pxLast=null;toast('هذا جهازك ✅')};
-      return b}));
-    const m=list.find(x=>x.Player.machineIdentifier==pxMine);
-    info(!list.length?'ما فيه فلم شغال. شغله ببليكس وبيطلع هنا':!pxMine?'👆 اختر الجهاز اللي انت تشاهد منه':m?'🟢 مربوط. وقّف من بليكس وبيجيه التنبيه':'جهازك مو ظاهر الحين');
-    const s=m&&m.Player.state;
-    if((s=='playing'||s=='paused')&&st&&c&&c.connected){
-      const play=s=='playing';
-      if(pxLast&&pxLast!=s&&st.playing!=play)
-        send({playing:play,pos:Math.min(st.dur,(m.viewOffset||0)/1000),film:m.title,dur:m.duration?m.duration/1000:st.dur},play?'play':'pause');
-      pxLast=s;
-    }
-  }catch(e){if(srv===pxSrv)info('انقطع الاتصال ببليكس، أعيد المحاولة...')}
-  if(srv===pxSrv)pxTimer=setTimeout(pxPoll,2500);
+    const res=await get('https://clients.plex.tv/api/v2/resources?includeHttps=1&includeRelay=1',pxTok);
+    const found=await Promise.all(res.filter(d=>(d.provides||'').includes('server')).map(async d=>{
+      const cs=(d.connections||[]).filter(x=>x.uri.startsWith('https')).sort((x,y)=>(x.relay?2:x.local?1:0)-(y.relay?2:y.local?1:0));
+      const tok=d.accessToken||pxTok;
+      for(const x of cs)try{await get(x.uri+'/library/sections',tok);return{id:d.clientIdentifier,name:d.name,uri:x.uri,tok}}catch{}
+      return null}));
+    pxSrvs=found.filter(Boolean);
+  }catch(e){if(e.message=='401')return pxOut();return info('ما قدرت أتصل ببليكس ('+e.message+')')}
+  if(!pxSrvs.length)return info('لقيت حسابك بس ما قدرت أوصل لأي سيرفر. تأكد إن الفلم يفتح لك من app.plex.tv');
+  $('sf').hidden=false;info('✅ مربوط بـ '+pxSrvs.map(x=>x.name).join('، '));
+  loaded=null;failAt=0;
 }
+function pxOut(){pxTok=null;pxSrvs=[];store.set('wt-plex','');unload();$('px').textContent='ربط بليكس';$('sf').hidden=true;$('pxList').replaceChildren();info('')}
+function show(items){
+  $('pxList').replaceChildren(...items.map(({x,srv})=>{
+    const b=document.createElement('button');
+    const ic={movie:'🎬',show:'📺',season:'📂',episode:'▶️'}[x.type];
+    b.textContent=ic+' '+(x.type=='episode'?[x.grandparentTitle,'S'+x.parentIndex+'E'+x.index,x.title].join(' · '):x.type=='season'?x.title:x.title+(x.year?' ('+x.year+')':''));
+    b.onclick=async()=>{
+      if(x.type=='show'||x.type=='season'){
+        info('لحظة...');
+        try{const d=await get(srv.uri+'/library/metadata/'+x.ratingKey+'/children',srv.tok);
+          show((d.MediaContainer.Metadata||[]).filter(k=>k.type=='season'||k.type=='episode').map(k=>({x:k,srv})));info('')}
+        catch(e){info('ما قدرت أفتحه ('+e.message+')')}
+      }else{
+        if(!st||!c||!c.connected)return toast('انتظر يتصل بالجلسة');
+        send({film:x.grandparentTitle?x.grandparentTitle+' · '+x.title:x.title,dur:(x.duration||7200000)/1000,rk:String(x.ratingKey),srv:srv.id,playing:false,pos:0},'pause');
+        $('pxList').replaceChildren();info('');scrollTo(0,0);
+      }};
+    return b}));
+}
+$('sf').onsubmit=async e=>{e.preventDefault();
+  const q=$('sq').value.trim();if(!q)return;
+  info('أدور...');
+  const all=(await Promise.all(pxSrvs.map(async srv=>{
+    try{const d=await get(srv.uri+'/hubs/search?limit=15&query='+encodeURIComponent(q),srv.tok);
+      return (d.MediaContainer.Hub||[]).filter(h=>['movie','show','episode'].includes(h.type)).flatMap(h=>(h.Metadata||[]).map(x=>({x,srv})))}
+    catch{return []}}))).flat();
+  show(all);info(all.length?'':'ما لقيت شي');
+};
+const v=$('vid');
+function unload(){if(hls){hls.destroy();hls=null}v.removeAttribute('src');v.load();loaded=null;$('player').hidden=true;document.body.classList.remove('has');$('tap').hidden=true}
+function load(srv,rk){
+  unload();loaded=rk+'@'+srv.id;
+  const q=new URLSearchParams({path:'/library/metadata/'+rk,protocol:'hls',mediaIndex:0,partIndex:0,directPlay:0,directStream:1,directStreamAudio:1,fastSeek:1,subtitles:'burn',maxVideoBitrate:8000,videoResolution:'1920x1080',location:'wan',session:pxId+'-'+rk,'X-Plex-Session-Identifier':pxId+'-'+rk,'X-Plex-Client-Identifier':pxId,'X-Plex-Product':'Watch Together','X-Plex-Platform':'Chrome','X-Plex-Token':srv.tok});
+  const url=srv.uri+'/video/:/transcode/universal/start.m3u8?'+q;
+  $('player').hidden=false;document.body.classList.add('has');
+  const bad=()=>{unload();failAt=Date.now();info('الفلم ما رضى يشتغل داخل المتصفح. جرب فلم ثاني أو جرب من كروم باللابتوب')};
+  if(window.Hls&&Hls.isSupported()){
+    hls=new Hls();hls.loadSource(url);hls.attachMedia(v);
+    hls.on(Hls.Events.ERROR,(_,d)=>{if(d.fatal)d.type=='mediaError'?hls.recoverMediaError():bad()});
+  }else{v.src=url;v.onerror=bad}
+}
+function tryPlay(){if(loading)return;loading=true;
+  Promise.resolve(v.play()).then(()=>$('tap').hidden=true,e=>{if(e.name=='NotAllowedError')$('tap').hidden=false}).finally(()=>loading=false)}
+$('tap').onclick=()=>{$('tap').hidden=true;v.play().catch(()=>$('tap').hidden=false)};
+$('vpp').onclick=()=>$('pp').click();
+$('fs').onclick=()=>$('player').classList.toggle('full');
+setInterval(()=>{
+  if(!st||!st.rk){if(loaded)unload();return}
+  if(loaded!=st.rk+'@'+st.srv){
+    if(Date.now()-failAt<15000)return;
+    const srv=pxSrvs.find(x=>x.id==st.srv);
+    if(!srv){if(!pxTok)info('اختاروا فلم من بليكس، اربط بليكس عشان يطلع عندك');return}
+    load(srv,st.rk);
+  }
+  const p=pos(),run=st.playing&&Date.now()>=st.at&&p<st.dur;
+  $('vpp').textContent=st.playing?'⏸️ وقّف للكل':'▶️ شغّل للكل';
+  $('vt').textContent=fmt(p)+' / '+fmt(st.dur);
+  if(v.readyState>0&&!v.seeking&&Math.abs(v.currentTime-p)>(run?2:.7))v.currentTime=p;
+  if(run){if(v.paused&&$('tap').hidden)tryPlay()}else if(!v.paused)v.pause();
+},400);
 $('px').onclick=()=>pxTok?pxOut():pxLogin();
 if(pxTok)pxStart();
 </script>
