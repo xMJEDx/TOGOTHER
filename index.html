@@ -9,6 +9,8 @@
 <title>Watch Together</title>
 <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.4/dist/mqtt.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.20/dist/hls.min.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Alexandria:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
 :root{--c:#e5484d}
 *{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
@@ -73,12 +75,39 @@ button:active{transform:scale(.95)}
 #alert button{background:#fff;color:#111;padding:16px 42px}
 #toast{position:fixed;z-index:10;bottom:28px;left:50%;transform:translateX(-50%);background:#fff;color:#111;padding:10px 18px;border-radius:99px;opacity:0;pointer-events:none;transition:.3s;font-size:14px;width:max-content;max-width:90%}
 #toast.on{opacity:1}
+
+/* cinema theme */
+body,button,input{font-family:Alexandria,system-ui,sans-serif}
+body{background:radial-gradient(90% 55% at 50% -5%,color-mix(in srgb,var(--c) 32%,transparent),transparent 70%),radial-gradient(70% 40% at 50% 110%,color-mix(in srgb,var(--c) 14%,transparent),transparent 70%),#060608;background-attachment:fixed}
+button{font-weight:500;font-size:15px}
+#home{min-height:calc(100dvh - 50px);display:flex;flex-direction:column;justify-content:center}
+header{text-align:center;margin-bottom:28px}
+h1{margin:0;font-weight:700;letter-spacing:-1px;font-size:clamp(32px,9vw,48px);line-height:1.1}
+h1 i{font-style:normal;background:linear-gradient(100deg,#fff 10%,var(--c) 75%);-webkit-background-clip:text;background-clip:text;color:transparent}
+header p{color:#8f8a98;font-size:14px;margin-top:10px}
+.card{background:linear-gradient(180deg,#ffffff0d,#ffffff05);border-color:#ffffff12;border-radius:30px;padding:20px;backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px);box-shadow:0 24px 60px #0009,inset 0 1px #ffffff0f}
+#chars{grid-template-columns:1fr 1fr;gap:14px}
+#chars button{padding:0;overflow:hidden;aspect-ratio:1;border-radius:26px;border:2px solid #ffffff10;opacity:.5;transition:.3s}
+#chars button.sel{opacity:1;border-color:var(--c);box-shadow:0 0 0 4px color-mix(in srgb,var(--c) 22%,transparent),0 14px 40px color-mix(in srgb,var(--c) 40%,transparent);transform:translateY(-3px)}
+.av{overflow:hidden;padding:2px!important}.av svg{border-radius:50%}
+label{margin:22px 4px 10px}
+input{background:#00000070;border-radius:18px;padding:15px 16px;transition:border-color .2s}
+#colors button{width:34px;height:34px;border:0;transition:.2s}
+#colors button.sel{box-shadow:0 0 0 3px #060608,0 0 0 5px #fff}
+.pri,.cf button{background:linear-gradient(135deg,var(--c),color-mix(in srgb,var(--c) 55%,#000));box-shadow:0 10px 28px color-mix(in srgb,var(--c) 35%,transparent)}
+.pri{border-radius:20px;padding:16px}
+.pri:disabled{opacity:.45;box-shadow:none}
+.top{background:#ffffff08;border:1px solid #ffffff0f;border-radius:99px;padding:6px 16px 6px 6px;min-height:52px}
+.top button{border-radius:99px;padding:10px 16px}
+#film{font-size:18px}
+#msgs:empty::before{content:'سولفوا هنا';color:#6f6a78;font-size:13px;margin:auto}
+.danger{background:none;color:#8f8a98;font-size:13px;margin-top:2px}
 </style>
 </head>
 <body>
 <main>
 <section id="home">
-  <h1>Watch Together 🎬</h1>
+  <header><h1>Watch <i>Together</i></h1><p>شاشتين، فلم واحد</p></header>
   <div class="card">
     <div id="chars"></div>
     <label>اسمك</label><input id="name" maxlength="20" placeholder="اكتب اسمك">
@@ -118,12 +147,9 @@ button:active{transform:scale(.95)}
 <div id="toast"></div>
 <script>
 const $=id=>document.getElementById(id);
-const eye=(x,y)=>`<circle cx="${x}" cy="${y}" r="5" fill="#111"/><circle cx="${x+2}" cy="${y-2}" r="1.6" fill="#fff"/>`;
 const AV=[
- `<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="44" fill="#e8ecf4"/><rect x="18" y="26" width="64" height="50" rx="25" fill="#1d2742"/><path d="M31 42q5-10 17-10" stroke="#8fb7ff" stroke-width="5" fill="none" stroke-linecap="round"/><circle cx="38" cy="54" r="5" fill="#fff"/><circle cx="62" cy="54" r="5" fill="#fff"/><path d="M42 65q8 6 16 0" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round"/></svg>`,
- `<svg viewBox="0 0 100 100"><path d="M14 8l28 22H58L86 8l2 46Q84 86 50 94Q16 86 12 54z" fill="#f2792b"/><path d="M14 53q22 0 36 22q14-22 36-22q-4 34-36 41q-32-7-36-41" fill="#fff4e8"/>${eye(33,48)}${eye(67,48)}<ellipse cx="50" cy="76" rx="8" ry="6" fill="#111"/></svg>`,
- `<svg viewBox="0 0 100 100"><path d="M50 4v16" stroke="#9aa5b5" stroke-width="5"/><circle cx="50" cy="8" r="7" fill="#ffcc33"/><rect x="10" y="20" width="80" height="74" rx="22" fill="#62d0c0"/><rect x="22" y="35" width="56" height="42" rx="16" fill="#12312e"/><circle cx="38" cy="51" r="7" fill="#9dfff0"/><circle cx="62" cy="51" r="7" fill="#9dfff0"/><path d="M38 66h24" stroke="#9dfff0" stroke-width="4" stroke-linecap="round"/></svg>`,
- `<svg viewBox="0 0 100 100"><path d="M10 94V46a40 40 0 0 1 80 0v48l-13-11-14 11-13-11-13 11-14-11z" fill="#c9b6ff"/>${eye(36,43)}${eye(64,43)}<ellipse cx="50" cy="63" rx="9" ry="11" fill="#38215f"/><circle cx="25" cy="58" r="6" fill="#ff9fc0"/><circle cx="75" cy="58" r="6" fill="#ff9fc0"/></svg>`];
+`<svg viewBox="0 0 120 120"><defs><radialGradient id="g0" cx=".75" cy=".15" r="1"><stop offset="0" stop-color="#3a4466"/><stop offset="1" stop-color="#090b14"/></radialGradient><linearGradient id="h0" x2="0" y2="1"><stop offset="0" stop-color="#2b3247"/><stop offset="1" stop-color="#10131f"/></linearGradient></defs><rect width="120" height="120" fill="url(#g0)"/><circle cx="92" cy="26" r="15" fill="#f3ead0"/><path d="M8 120Q10 88 36 80L60 92 84 80Q110 88 112 120z" fill="#151a2a"/><path d="M60 10C28 12 22 46 26 70L34 92 60 104 86 92 94 70C98 46 92 12 60 10z" fill="url(#h0)" stroke="#59627f" stroke-width="1.5"/><path d="M60 28C40 28 36 46 38 64Q42 86 60 92Q78 86 82 64C84 46 80 28 60 28z" fill="#05060a"/><path d="M42 53l14 4-2 6-10-2zM78 53l-14 4 2 6 10-2z" fill="#ffc857"/><path d="M38 72Q60 84 82 72L80 88Q60 102 40 88z" fill="#8f1d2c"/><path d="M76 86l16 30-14-4-8-20z" fill="#6f1421"/></svg>`,
+`<svg viewBox="0 0 120 120"><defs><radialGradient id="g1" cx=".25" cy=".15" r="1"><stop offset="0" stop-color="#5a2a5e"/><stop offset="1" stop-color="#100713"/></radialGradient><linearGradient id="h1" x2="1" y2="1"><stop offset="0" stop-color="#33263f"/><stop offset="1" stop-color="#0c0810"/></linearGradient></defs><rect width="120" height="120" fill="url(#g1)"/><circle cx="25" cy="25" r="12" fill="#f4d9e6"/><path d="M12 120Q16 92 42 84H78Q104 92 108 120z" fill="#171019"/><path d="M60 14C26 14 20 48 24 74Q22 98 14 108Q38 108 42 86L78 86Q82 108 106 108Q98 98 96 74C100 48 94 14 60 14z" fill="url(#h1)"/><path d="M50 72h20v18q-10 8-20 0z" fill="#d9a38f"/><path d="M36 48Q36 30 60 30Q84 30 84 48Q84 74 60 84Q36 74 36 48z" fill="#efbda8"/><path d="M33 42Q60 34 87 42Q92 60 74 62Q66 62 60 54Q54 62 46 62Q28 60 33 42z" fill="#0c0810" stroke="#c9a25e" stroke-width="1.5"/><ellipse cx="47" cy="49" rx="7" ry="3.8" fill="#7dffd0"/><ellipse cx="73" cy="49" rx="7" ry="3.8" fill="#7dffd0"/><path d="M60 36l5 7-5 7-5-7z" fill="#e0315b"/><path d="M50 71Q60 66 70 71Q60 79 50 71z" fill="#a3122f"/><path d="M34 40Q40 20 66 20Q48 28 42 42z" fill="#4b3759"/></svg>`];
 const COL=['#e5484d','#f76b15','#30a46c','#0090ff','#8e4ec6','#d6409f'];
 const EMO=['😂','😱','😭','😍','🔥','💀','🍿'];
 const BROKERS=['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt','wss://test.mosquitto.org:8081/mqtt'];
