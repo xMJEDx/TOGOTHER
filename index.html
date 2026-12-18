@@ -349,7 +349,7 @@ function onMsg(k,d){
   }else if(k=='msg'){if(d.id!=me)addMsg(d,false)}
   else if(k=='here'){
     if(d.id==me)return;
-    const fresh=!peers[d.id];peers[d.id]={p:clean(d.p||{}),t:Date.now()};
+    const fresh=!peers[d.id];peers[d.id]={p:clean(d.p||{}),t:Date.now(),tx:srv&&typeof d.tx=='string'&&d.tx.startsWith(srv.uri+'/')?d.tx:''};
     if(fresh){hello();resendRate()}
     if(host&&d.need)sendCreds();
   }else if(k=='creds'){
@@ -357,7 +357,7 @@ function onMsg(k,d){
   }else if(k=='rate'){onRate(d)}
   else if(k=='end'){finish()}
 }
-function hello(){if(online())pub('here',{id:me,p:clean(prof),need:!host&&!!st&&!!st.rk&&(!srv||srv.id!=st.srv)})}
+function hello(){if(online())pub('here',{id:me,tx:started&&want&&loaded&&myUrl?myUrl:undefined,p:clean(prof),need:!host&&!!st&&!!st.rk&&(!srv||srv.id!=st.srv)})}
 function change(patch){
   if(!online()||!st){toast('لحظة، يتصل بالجلسة');return false}
   st={...st,pos:pos(),at:Date.now(),hold:'',...patch,v:st.v+1,by:me,who:clean(prof)};
@@ -475,8 +475,8 @@ const lkey=()=>[st.rk,st.srv,pref.q,pref.sub,pref.size,pref.sl,pref.st].join('|'
 v.preload='auto';
 let loaded=null,hls=null,failAt=0,busy=false,want=false,uiT,rotated=false;
 let curSess=null,curSrv=null,fails=0;
-let variant=0,started=false,loadStart=0,dg={m:0,f:0,e:''};
-v.addEventListener('playing',()=>{fails=0;started=true});
+let myUrl='',forceUrl=null,forceKey='',variant=0,started=false,loadStart=0,dg={m:0,f:0,e:''};
+v.addEventListener('playing',()=>{fails=0;started=true;hello()});
 function unload(){const o=curSess,sv=curSrv;curSess=curSrv=null;
   if(o&&sv)setTimeout(()=>{try{fetch(sv.uri+'/video/:/transcode/universal/stop?session='+o+'&X-Plex-Token='+encodeURIComponent(sv.tok),{mode:'no-cors'}).catch(()=>{})}catch{}},6000)
   if(hls){hls.destroy();hls=null}v.onerror=null;v.removeAttribute('src');v.load();loaded=null;$('tap').hidden=true}
@@ -496,9 +496,13 @@ async function load(s,rk){
   const subs=pref.sub?{subtitles:'burn',...(sid?{subtitleStreamID:sid}:{}),subtitleSize:pref.size}:{};
   const q=new URLSearchParams(variant==0?{...core,mediaIndex:0,partIndex:0,directStreamAudio:1,fastSeek:1,subtitles:pref.sub?'burn':'none',subtitleSize:pref.size,...(sid?{subtitleStreamID:sid}:{}),videoResolution:QS[pref.q][2],location:'wan'}
     :variant==1?{...core,mediaIndex:0,partIndex:0,videoResolution:QS[pref.q][2],...subs}:{...core,...subs});
-  const url=s.uri+'/video/:/transcode/universal/start.m3u8?'+q;
+  const own=s.uri+'/video/:/transcode/universal/start.m3u8?'+q;
+  const joined=forceUrl&&forceKey==lkey();
+  const url=joined?forceUrl:own;myUrl=url;if(joined)curSess=null;
   const bad=()=>{unload();
     if(/manifestLoadError/.test(dg.e)&&variant<2){variant++;failAt=0;return}
+    const peer=Object.values(peers).find(x=>x.tx&&x.tx!=myUrl);
+    if(peer&&!(forceUrl&&forceKey==lkey())){forceUrl=peer.tx;forceKey=lkey();failAt=0;toast('السيرفر ما قبل بثّين، دخلت على بث الثاني بنفس جودته وترجمته');return}
     failAt=Date.now();if(++fails>=3){fails=0;closePlayer();toast('الفلم ما رضى يشتغل، جرب جودة أقل أو فلم ثاني')}else toast('يعيد المحاولة...')};
   if(window.Hls&&Hls.isSupported()){
     const H=new Hls({startPosition:pos()>5?Math.floor(pos()):-1,manifestLoadingTimeOut:40000,manifestLoadingMaxRetry:3,levelLoadingTimeOut:40000,levelLoadingMaxRetry:4,fragLoadingTimeOut:40000,fragLoadingMaxRetry:6});
@@ -581,7 +585,7 @@ setInterval(()=>{
   const ld=want&&loaded&&!started&&loadStart;
   $('diag').hidden=!ld;
   if(ld){const el=Math.floor((now-loadStart)/1000);
-    $('diag').textContent=QS[pref.q][0]+' · V'+variant+' · '+el+'s · '+(dg.m?'manifest ok':'السيرفر يجهز الفلم...')+(dg.f?' · chunks '+dg.f:'')+(dg.e?' · '+dg.e:'');
+    $('diag').textContent=QS[pref.q][0]+' · V'+variant+' · '+el+'s · '+(forceUrl&&forceKey==lkey()?' · بث مشترك':'')+(dg.m?'manifest ok':'السيرفر يجهز الفلم...')+(dg.f?' · chunks '+dg.f:'')+(dg.e?' · '+dg.e:'');
     if(el>25&&pref.q<QS.length-1){loadStart=0;pref.q++;toast('التحميل بطيء، نزلت الجودة تلقائياً إلى '+QS[pref.q][0]);savePref()}}
   const h=st&&st.hold;
   if(!h){holdAt=0;kicked=false;hinted=false}else if(!holdAt)holdAt=now;
@@ -791,7 +795,7 @@ $('share').onclick=async()=>{
   await navigator.clipboard.writeText(location.href);toast('انتسخ الرابط')}catch(e){if(e.name!='AbortError')prompt('انسخ الرابط',location.href)}
 };
 function finish(){
-  ended=true;stopAlert();closePlayer();unload();
+  ended=true;forceUrl=null;stopAlert();closePlayer();unload();
   store.del('wt-plex');store.del('wt-host');store.del('wt-invite');pxTok=srv=null;srvs=[];
   history.replaceState(null,'',location.pathname);
   $('room').hidden=true;$('home').hidden=false;
