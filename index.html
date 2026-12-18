@@ -456,23 +456,34 @@ $('px').onclick=pxLogin;
 /* player */
 const v=$('vid');
 const QS=[['أعلى جودة',20000,'3840x2160'],['1080p',8000,'1920x1080'],['720p',4000,'1280x720'],['480p (نت ضعيف)',1500,'854x480']];
-let pref={q:1,sub:true,size:100}; try{pref={...pref,...JSON.parse(store.get('wt-pref')||'{}')}}catch{}
+let pref={q:1,sub:true,size:100,sl:'',st:''}; try{pref={...pref,...JSON.parse(store.get('wt-pref')||'{}')}}catch{}
 if(!QS[pref.q])pref.q=1;
 let gen=0;
-const lkey=()=>[st.rk,st.srv,st.sv||0,pref.q,pref.sub,pref.size].join('|');
+const lkey=()=>[st.rk,st.srv,pref.q,pref.sub,pref.size,pref.sl,pref.st].join('|');
 let loaded=null,hls=null,failAt=0,busy=false,want=false,uiT,rotated=false;
 let curSess=null,curSrv=null,fails=0;
-v.addEventListener('playing',()=>{fails=0});
+let started=false;
+v.addEventListener('playing',()=>{fails=0;started=true});
 function unload(){const o=curSess,sv=curSrv;curSess=curSrv=null;
   if(o&&sv)try{fetch(sv.uri+'/video/:/transcode/universal/stop?session='+o+'&X-Plex-Token='+encodeURIComponent(sv.tok),{mode:'no-cors'}).catch(()=>{})}catch{}
   if(hls){hls.destroy();hls=null}v.onerror=null;v.removeAttribute('src');v.load();loaded=null;$('tap').hidden=true}
-function load(s,rk){
-  unload();loaded=lkey();const sess=pxId+'-'+rk+'-'+(++gen);curSess=sess;curSrv=s;
-  const q=new URLSearchParams({path:'/library/metadata/'+rk,protocol:'hls',mediaIndex:0,partIndex:0,directPlay:0,directStream:1,directStreamAudio:1,fastSeek:1,subtitles:pref.sub?'burn':'none',subtitleSize:pref.size,maxVideoBitrate:QS[pref.q][1],videoResolution:QS[pref.q][2],location:'wan',session:sess,'X-Plex-Session-Identifier':sess,'X-Plex-Client-Identifier':pxId,'X-Plex-Product':'Watch Together','X-Plex-Platform':'Chrome','X-Plex-Token':s.tok});
+const metaC={};
+function getMeta(s,rk){const k=s.id+rk;return metaC[k]||(metaC[k]=get(s.uri+'/library/metadata/'+rk,s.tok).then(d=>d.MediaContainer.Metadata[0].Media[0].Part[0]).catch(e=>{delete metaC[k];throw e}))}
+async function load(s,rk){
+  unload();loaded=lkey();const my=++gen,sess=pxId+'-'+rk+'-'+my;
+  let sid=null;
+  if(pref.sub&&pref.sl)try{
+    const subs=((await getMeta(s,rk)).Stream||[]).filter(x=>x.streamType==3);
+    const m=subs.find(x=>x.languageCode==pref.sl&&x.displayTitle==pref.st)||subs.find(x=>x.languageCode==pref.sl);
+    if(m)sid=m.id;
+  }catch{}
+  if(my!==gen)return;
+  curSess=sess;curSrv=s;started=false;
+  const q=new URLSearchParams({path:'/library/metadata/'+rk,protocol:'hls',mediaIndex:0,partIndex:0,directPlay:0,directStream:1,directStreamAudio:1,fastSeek:1,subtitles:pref.sub?'burn':'none',subtitleSize:pref.size,...(sid?{subtitleStreamID:sid}:{}),maxVideoBitrate:QS[pref.q][1],videoResolution:QS[pref.q][2],location:'wan',session:sess,'X-Plex-Session-Identifier':sess,'X-Plex-Client-Identifier':pxId,'X-Plex-Product':'Watch Together','X-Plex-Platform':'Chrome','X-Plex-Token':s.tok});
   const url=s.uri+'/video/:/transcode/universal/start.m3u8?'+q;
   const bad=()=>{unload();failAt=Date.now();if(++fails>=3){fails=0;closePlayer();toast('الفلم ما رضى يشتغل، جرب جودة أقل أو فلم ثاني')}else toast('يعيد المحاولة...')};
   if(window.Hls&&Hls.isSupported()){
-    const H=new Hls({startPosition:Math.floor(pos()),manifestLoadingTimeOut:40000,manifestLoadingMaxRetry:3,levelLoadingTimeOut:40000,levelLoadingMaxRetry:4,fragLoadingTimeOut:40000,fragLoadingMaxRetry:6});
+    const H=new Hls({startPosition:pos()>5?Math.floor(pos()):-1,manifestLoadingTimeOut:40000,manifestLoadingMaxRetry:3,levelLoadingTimeOut:40000,levelLoadingMaxRetry:4,fragLoadingTimeOut:40000,fragLoadingMaxRetry:6});
     let nerr=0;hls=H;H.loadSource(url);H.attachMedia(v);
     H.on(Hls.Events.ERROR,(_,d)=>{if(!d.fatal||hls!==H)return;
       if(d.type=='mediaError'&&nerr++<4)H.recoverMediaError();
@@ -531,15 +542,16 @@ setInterval(()=>{
 
 /* wait for whoever is buffering */
 let stallAt=0,holdAt=0,readyAt=0,lastHold=0;
+const vp=()=>Math.abs(v.currentTime-pos())<10?v.currentTime:pos();
 setInterval(()=>{
-  const now=Date.now(),active=st&&st.rk&&want&&loaded&&!ended&&$('tap').hidden;
+  const now=Date.now(),active=st&&st.rk&&want&&loaded&&started&&!ended&&$('tap').hidden;
   if(active&&st.playing&&now>st.at+500&&pos()<st.dur-2&&v.readyState<3){
     if(!stallAt)stallAt=now;
-    else if(now-stallAt>5000&&now-lastHold>20000&&online()){stallAt=0;readyAt=0;lastHold=now;change({playing:false,hold:me,pos:v.currentTime})}
+    else if(now-stallAt>5000&&now-lastHold>20000&&online()){stallAt=0;readyAt=0;lastHold=now;change({playing:false,hold:me,pos:vp()})}
   }else stallAt=0;
   if(st&&st.hold==me&&active){
     const ahead=v.buffered.length?v.buffered.end(v.buffered.length-1)-v.currentTime:0;
-    if(v.readyState>=3&&!v.seeking&&(ahead>6||pos()>st.dur-10)){if(!readyAt)readyAt=now;else if(now-readyAt>800){readyAt=0;lastHold=now;change({playing:true,pos:v.currentTime,at:now+800})}}
+    if(v.readyState>=3&&!v.seeking&&(ahead>6||pos()>st.dur-10)){if(!readyAt)readyAt=now;else if(now-readyAt>800){readyAt=0;lastHold=now;change({playing:true,pos:vp(),at:now+800})}}
     else readyAt=0;
   }
   const h=st&&st.hold;
@@ -702,23 +714,17 @@ async function drawOpts(){
   QS.forEach((q,i)=>opt(d,q[0],pref.q==i,()=>{pref.q=i;savePref()}));
   d=sec('حجم الترجمة (عندك انت)');
   [['صغير',75],['وسط',100],['كبير',150]].forEach(([t,z])=>opt(d,t,pref.size==z,()=>{pref.size=z;savePref()}));
-  d=sec('الترجمة');
-  opt(d,'بدون (عندك انت)',!pref.sub,()=>{pref.sub=false;savePref()});
+  d=sec('الترجمة (عندك انت بس)');
+  opt(d,'بدون',!pref.sub,()=>{pref.sub=false;savePref()});
+  opt(d,'تلقائي (اللي مختاره السيرفر)',pref.sub&&!pref.sl,()=>{pref.sub=true;pref.sl='';pref.st='';savePref()});
   if(!srv||!st)return;
-  const s=srv,rk=st.rk;
+  const sv=srv,rk=st.rk;
   try{
-    const m=await get(s.uri+'/library/metadata/'+rk,s.tok);
-    const part=m.MediaContainer.Metadata[0].Media[0].Part[0];
-    const subs=(part.Stream||[]).filter(x=>x.streamType==3);
+    const subs=((await getMeta(sv,rk)).Stream||[]).filter(x=>x.streamType==3);
     if(!d.isConnected)return;
     if(!subs.length)opt(d,'هذا الفلم ما فيه ترجمة بالسيرفر',false,null);
-    subs.forEach(x=>opt(d,x.extendedDisplayTitle||x.displayTitle||x.language||'ترجمة',pref.sub&&x.selected,async()=>{
-      try{
-        const r=await fetch(s.uri+'/library/parts/'+part.id+'?allParts=1&subtitleStreamID='+x.id,{method:'PUT',headers:pxH(s.tok)});
-        if(!r.ok)throw Error(r.status);
-        pref.sub=true;change({sv:(st.sv||0)+1});savePref();
-      }catch(e){toast('السيرفر ما رضى يغير الترجمة ('+e.message+')')}
-    }));
+    subs.forEach(x=>{const code=x.languageCode||'',ttl=x.displayTitle||'';
+      opt(d,x.extendedDisplayTitle||ttl||x.language||'ترجمة',pref.sub&&pref.sl==code&&pref.st==ttl&&!!code,()=>{pref.sub=true;pref.sl=code;pref.st=ttl;savePref()})});
   }catch(e){if(d.isConnected)opt(d,'ما قدرت أجيب الترجمات',false,null)}
 }
 $('set').onclick=()=>{$('opts').hidden=!$('opts').hidden;if(!$('opts').hidden)drawOpts()};
