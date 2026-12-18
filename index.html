@@ -466,9 +466,11 @@ $('px').onclick=pxLogin;
 const v=$('vid');
 const QS=[['أعلى جودة',20000,'3840x2160'],['1080p',8000,'1920x1080'],['720p',4000,'1280x720'],['480p (نت ضعيف)',1500,'854x480']];
 let pref={q:1,sub:true,size:100,sl:'',st:''}; try{pref={...pref,...JSON.parse(store.get('wt-pref')||'{}')}}catch{}
+if(!store.get('wt-pref')&&Math.min(screen.width,screen.height)<600)pref.q=2;
 if(!QS[pref.q])pref.q=1;
 let gen=0;
 const lkey=()=>[st.rk,st.srv,pref.q,pref.sub,pref.size,pref.sl,pref.st].join('|');
+v.preload='auto';
 let loaded=null,hls=null,failAt=0,busy=false,want=false,uiT,rotated=false;
 let curSess=null,curSrv=null,fails=0;
 let started=false;
@@ -550,21 +552,24 @@ setInterval(()=>{
 },400);
 
 /* wait for whoever is buffering */
-let stallAt=0,holdAt=0,readyAt=0,lastHold=0;
+let stallAt=0,holdAt=0,readyAt=0,lastHold=0,kicked=false,hinted=false;
 const vp=()=>Math.abs(v.currentTime-pos())<10?v.currentTime:pos();
 setInterval(()=>{
-  const now=Date.now(),active=st&&st.rk&&want&&loaded&&started&&!ended&&$('tap').hidden;
+  const now=Date.now(),active=st&&st.rk&&want&&loaded&&!ended&&$('tap').hidden;
   if(active&&st.playing&&now>st.at+500&&pos()<st.dur-2&&v.readyState<3){
     if(!stallAt)stallAt=now;
-    else if(now-stallAt>5000&&now-lastHold>20000&&online()){stallAt=0;readyAt=0;lastHold=now;change({playing:false,hold:me,pos:vp()})}
+    else if(now-stallAt>(started?5000:1500)&&(!started||now-lastHold>20000)&&online()){stallAt=0;readyAt=0;lastHold=now;change({playing:false,hold:me,pos:vp()})}
   }else stallAt=0;
   if(st&&st.hold==me&&active){
     const ahead=v.buffered.length?v.buffered.end(v.buffered.length-1)-v.currentTime:0;
     if(v.readyState>=3&&!v.seeking&&(ahead>6||pos()>st.dur-10)){if(!readyAt)readyAt=now;else if(now-readyAt>800){readyAt=0;lastHold=now;change({playing:true,pos:vp(),at:now+800})}}
-    else readyAt=0;
+    else{readyAt=0;
+      if(!kicked&&v.paused){kicked=true;v.muted=true;Promise.resolve(v.play()).then(()=>{setTimeout(()=>{v.pause();v.muted=false},1200)},()=>{v.muted=false})}}
+    if(now-holdAt>30000&&v.readyState>=2&&online()){lastHold=now;change({playing:true,pos:vp(),at:now+800})}
   }
   const h=st&&st.hold;
-  if(!h)holdAt=0;else if(!holdAt)holdAt=now;
+  if(!h){holdAt=0;kicked=false;hinted=false}else if(!holdAt)holdAt=now;
+  if(h==me&&!hinted&&now-holdAt>20000){hinted=true;toast('التحميل بطيء عندك. سكّر الفلم وافتحه بجودة أقل')}
   $('hold').hidden=!h;
   if(h){$('hold').querySelector('span').textContent=h==me?'يحمّل عندك.. وقفناه عنده':'ننتظر '+clean(st.who||{}).n+'.. الفلم يحمّل عنده';
     $('hold').querySelector('button').hidden=h==me||now-holdAt<15000}
