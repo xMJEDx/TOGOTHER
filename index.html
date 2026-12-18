@@ -158,6 +158,22 @@ button svg{width:1.35em;height:1.35em;display:block;fill:none;stroke:currentColo
 #bar::-moz-range-progress{height:4px;border-radius:4px;background:var(--c)}
 #bar::-moz-range-thumb{width:14px;height:14px;border:0;border-radius:50%;background:#fff}
 #float,#pc,#next{bottom:140px}#rateBtn{bottom:198px}
+#chars{grid-template-columns:repeat(3,74px);justify-content:center;gap:12px}
+#big{width:min(230px,62%);aspect-ratio:1;margin:6px auto 18px;border-radius:36px;overflow:hidden;box-shadow:0 0 0 3px var(--c),0 24px 70px color-mix(in srgb,var(--c) 45%,transparent)}
+#big svg{width:100%;height:100%;display:block}
+#big.sw{animation:swap .35s ease}@keyframes swap{from{opacity:.25;transform:scale(.93)}}
+section:not([hidden]),.card:not([hidden]){animation:sec .55s cubic-bezier(.2,.8,.2,1) both}
+@keyframes sec{from{opacity:0;transform:translateY(18px)}}
+#home{transition:opacity .22s ease,transform .22s ease}#home.out{opacity:0;transform:translateY(-14px)}
+#player:not([hidden]){animation:fadein .4s ease both}@keyframes fadein{from{opacity:0}}
+#alert:not([hidden]){animation:fadein .25s ease,flash .6s infinite .25s}
+#mid{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);display:flex;align-items:center;gap:clamp(22px,8vw,64px);pointer-events:none}
+#mid button{pointer-events:auto}
+#mid .ib{width:58px;height:58px}#mid .ib svg{width:30px;height:30px}
+#ui #pp{width:80px;height:80px;margin:0}#ui #pp svg{width:36px;height:36px}
+#bot{padding-top:28px}
+#float,#pc,#next{bottom:88px}#rateBtn{bottom:146px}#tap{top:70%}
+#chars button svg{width:100%;height:100%}
 </style>
 </head>
 <body>
@@ -165,7 +181,7 @@ button svg{width:1.35em;height:1.35em;display:block;fill:none;stroke:currentColo
 <section id="home">
   <header><h1>Watch <i>Together</i></h1><p>شاشتين، فلم واحد</p></header>
   <div class="card">
-    <div id="chars"></div>
+    <div id="big"></div><div id="chars"></div>
     <label>اسمك</label><input id="name" maxlength="20" placeholder="اكتب اسمك">
     <label>لونك</label><div id="colors"></div>
     <button class="pri" id="go">إنشاء جلسة</button>
@@ -200,10 +216,11 @@ button svg{width:1.35em;height:1.35em;display:block;fill:none;stroke:currentColo
   <button id="rateBtn" hidden><i class="bi"></i>قيّم الفلم</button>
   <div id="opts" hidden></div>
   <div id="ui">
-    <div class="bar"><button id="close" class="ib"></button><span style="flex:1"></span><button id="set" class="ib"></button><button id="rot" class="ib"></button></div>
+    <div class="bar"><button id="close" class="ib"></button><span style="flex:1"></span><button id="chatBtn" class="ib"></button><button id="set" class="ib"></button><button id="rot" class="ib"></button></div>
+    <div id="mid"><button id="back10" class="ib"></button><button id="pp"></button><button id="fwd10" class="ib"></button></div>
     <div id="bot">
       <div class="tl"><span id="tc">0:00</span><input id="bar" type="range" min="0" step="1" aria-label="time"><span id="td">0:00</span></div>
-      <div class="bar"><button id="back10" class="ib"></button><button id="pp"></button><button id="fwd10" class="ib"></button><span style="flex:1"></span><button id="chatBtn" class="ib"></button></div>
+      
     </div>
   </div>
   <div id="pc" hidden>
@@ -249,9 +266,10 @@ let c, key, st=null, peers={}, actx, seen=new Set(), ended=false;
 const clean=p=>({a:AV[p.a|0]?p.a|0:0,c:COL[p.c|0]?p.c|0:0,n:String(p.n||'').slice(0,20)});
 function avatar(p,el=document.createElement('div')){p=clean(p);el.classList.add('av');el.innerHTML=AV[p.a];el.style.background=COL[p.c];return el}
 function theme(){document.documentElement.style.setProperty('--c',COL[clean(prof).c])}
-AV.forEach((s,i)=>{const b=document.createElement('button');b.innerHTML=s;b.className=i==prof.a?'sel':'';b.onclick=()=>{prof.a=i;[...$('chars').children].forEach((x,j)=>x.classList.toggle('sel',i==j))};$('chars').append(b)});
+AV.forEach((s,i)=>{const b=document.createElement('button');b.innerHTML=s;b.className=i==prof.a?'sel':'';b.onclick=()=>{prof.a=i;drawBig();[...$('chars').children].forEach((x,j)=>x.classList.toggle('sel',i==j))};$('chars').append(b)});
 COL.forEach((col,i)=>{const b=document.createElement('button');b.style.background=col;b.className=i==prof.c?'sel':'';b.onclick=()=>{prof.c=i;theme();[...$('colors').children].forEach((x,j)=>x.classList.toggle('sel',i==j))};$('colors').append(b)});
-$('name').value=prof.n;theme();
+function drawBig(){const b=$('big');b.classList.remove('sw');void b.offsetWidth;b.innerHTML=AV[prof.a];b.classList.add('sw')}
+$('name').value=prof.n;theme();drawBig();
 if(room)$('go').textContent='دخول الجلسة 🍿';
 function toast(t){const e=$('toast');e.textContent=t;e.classList.add('on');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('on'),2500)}
 function beep(urgent){
@@ -443,15 +461,23 @@ if(!QS[pref.q])pref.q=1;
 let gen=0;
 const lkey=()=>[st.rk,st.srv,st.sv||0,pref.q,pref.sub,pref.size].join('|');
 let loaded=null,hls=null,failAt=0,busy=false,want=false,uiT,rotated=false;
-function unload(){if(hls){hls.destroy();hls=null}v.onerror=null;v.removeAttribute('src');v.load();loaded=null;$('tap').hidden=true}
+let curSess=null,curSrv=null,fails=0;
+v.addEventListener('playing',()=>{fails=0});
+function unload(){const o=curSess,sv=curSrv;curSess=curSrv=null;
+  if(o&&sv)try{fetch(sv.uri+'/video/:/transcode/universal/stop?session='+o+'&X-Plex-Token='+encodeURIComponent(sv.tok),{mode:'no-cors'}).catch(()=>{})}catch{}
+  if(hls){hls.destroy();hls=null}v.onerror=null;v.removeAttribute('src');v.load();loaded=null;$('tap').hidden=true}
 function load(s,rk){
-  unload();loaded=lkey();const sess=pxId+'-'+rk+'-'+(++gen);
+  unload();loaded=lkey();const sess=pxId+'-'+rk+'-'+(++gen);curSess=sess;curSrv=s;
   const q=new URLSearchParams({path:'/library/metadata/'+rk,protocol:'hls',mediaIndex:0,partIndex:0,directPlay:0,directStream:1,directStreamAudio:1,fastSeek:1,subtitles:pref.sub?'burn':'none',subtitleSize:pref.size,maxVideoBitrate:QS[pref.q][1],videoResolution:QS[pref.q][2],location:'wan',session:sess,'X-Plex-Session-Identifier':sess,'X-Plex-Client-Identifier':pxId,'X-Plex-Product':'Watch Together','X-Plex-Platform':'Chrome','X-Plex-Token':s.tok});
   const url=s.uri+'/video/:/transcode/universal/start.m3u8?'+q;
-  const bad=()=>{unload();failAt=Date.now();closePlayer();toast('الفلم ما رضى يشتغل، جرب فلم ثاني أو متصفح ثاني')};
+  const bad=()=>{unload();failAt=Date.now();if(++fails>=3){fails=0;closePlayer();toast('الفلم ما رضى يشتغل، جرب جودة أقل أو فلم ثاني')}else toast('يعيد المحاولة...')};
   if(window.Hls&&Hls.isSupported()){
-    hls=new Hls();hls.loadSource(url);hls.attachMedia(v);
-    hls.on(Hls.Events.ERROR,(_,d)=>{if(d.fatal)d.type=='mediaError'?hls.recoverMediaError():bad()});
+    const H=new Hls({startPosition:Math.floor(pos()),manifestLoadingTimeOut:40000,manifestLoadingMaxRetry:3,levelLoadingTimeOut:40000,levelLoadingMaxRetry:4,fragLoadingTimeOut:40000,fragLoadingMaxRetry:6});
+    let nerr=0;hls=H;H.loadSource(url);H.attachMedia(v);
+    H.on(Hls.Events.ERROR,(_,d)=>{if(!d.fatal||hls!==H)return;
+      if(d.type=='mediaError'&&nerr++<4)H.recoverMediaError();
+      else if(d.type=='networkError'&&nerr++<4)setTimeout(()=>{if(hls===H)H.startLoad()},1500);
+      else bad()});
   }else{v.src=url;v.onerror=bad}
 }
 function openPlayer(){
@@ -487,7 +513,7 @@ setInterval(()=>{
   $('open').disabled=!srv||srv.id!=st.srv;
   $('open').textContent=$('open').disabled?(host?'اربط بليكس أول':'ننتظر الهوست...'):'افتح الفلم';
   if(!srv||srv.id!=st.srv||!want){if(!v.paused)v.pause();return}
-  if(loaded!=lkey()){if(Date.now()-failAt<15000)return;load(srv,st.rk)}
+  if(loaded!=lkey()){if(Date.now()-failAt<4000)return;load(srv,st.rk)}
   const p=pos(),wait=st.playing?st.at-Date.now():0,run=st.playing&&wait<=0&&p<st.dur;
   const n=wait>0?String(Math.min(3,Math.ceil(wait/1000))):run&&v.readyState<3&&$('tap').hidden?'load':'';
   if($('count')._n!==n){$('count')._n=n;$('count').replaceChildren();
@@ -709,7 +735,8 @@ async function enter(){
   history.replaceState(null,'','#r='+room+'&k='+secret);
   if(host)store.set('wt-invite','#r='+room+'&k='+secret);
   key=await crypto.subtle.importKey('raw',Uint8Array.from(secret.match(/../g),x=>parseInt(x,16)),'AES-GCM',false,['encrypt','decrypt']);
-  $('home').hidden=true;$('room').hidden=false;
+  $('home').classList.add('out');await new Promise(r=>setTimeout(r,230));
+  $('home').hidden=true;$('home').classList.remove('out');$('room').hidden=false;
   $('plex').hidden=$('share').hidden=!host;
   $('end').textContent=host?'حذف الجلسة':'خروج';
   if(host&&pxTok)pxStart();
