@@ -462,22 +462,23 @@ setInterval(()=>{
   $('pp').textContent=st.playing||st.hold?'⏸️':'▶️';
   if(!drag){$('bar').max=Math.floor(st.dur);$('bar').value=Math.floor(p)}
   const drift=p-v.currentTime;
-  if(v.readyState>0&&!v.seeking&&Math.abs(drift)>(run?2.5:.7))v.currentTime=p;
-  v.playbackRate=run&&Math.abs(drift)>.4&&Math.abs(drift)<=2.5?(drift>0?1.06:.94):1;
+  if(v.readyState>0&&!v.seeking&&Math.abs(drift)>(run?6:.7))v.currentTime=p;
+  v.playbackRate=1;
   if(run){if(v.paused&&$('tap').hidden&&!busy){busy=true;Promise.resolve(v.play()).catch(e=>{if(e.name=='NotAllowedError')$('tap').hidden=false}).finally(()=>busy=false)}}
   else if(!v.paused)v.pause();
 },400);
 
 /* wait for whoever is buffering */
-let stallAt=0,holdAt=0,readyAt=0;
+let stallAt=0,holdAt=0,readyAt=0,lastHold=0;
 setInterval(()=>{
   const now=Date.now(),active=st&&st.rk&&want&&loaded&&!ended&&$('tap').hidden;
   if(active&&st.playing&&now>st.at+500&&pos()<st.dur-2&&v.readyState<3){
     if(!stallAt)stallAt=now;
-    else if(now-stallAt>1500&&online()){stallAt=0;readyAt=0;change({playing:false,hold:me})}
+    else if(now-stallAt>5000&&now-lastHold>20000&&online()){stallAt=0;readyAt=0;lastHold=now;change({playing:false,hold:me,pos:v.currentTime})}
   }else stallAt=0;
   if(st&&st.hold==me&&active){
-    if(v.readyState>=3&&!v.seeking){if(!readyAt)readyAt=now;else if(now-readyAt>600){readyAt=0;change({playing:true,at:now+800})}}
+    const ahead=v.buffered.length?v.buffered.end(v.buffered.length-1)-v.currentTime:0;
+    if(v.readyState>=3&&!v.seeking&&(ahead>6||pos()>st.dur-10)){if(!readyAt)readyAt=now;else if(now-readyAt>800){readyAt=0;lastHold=now;change({playing:true,pos:v.currentTime,at:now+800})}}
     else readyAt=0;
   }
   const h=st&&st.hold;
