@@ -349,7 +349,7 @@ function onMsg(k,d){
   }else if(k=='msg'){if(d.id!=me)addMsg(d,false)}
   else if(k=='here'){
     if(d.id==me)return;
-    const fresh=!peers[d.id];peers[d.id]={p:clean(d.p||{}),t:Date.now(),tx:srv&&typeof d.tx=='string'&&d.tx.startsWith(srv.uri+'/')?d.tx:''};
+    const fresh=!peers[d.id];peers[d.id]={p:clean(d.p||{}),t:Date.now(),host:!!d.h,tx:srv&&typeof d.tx=='string'&&d.tx.startsWith(srv.uri+'/')?d.tx:''};
     if(fresh){hello();resendRate()}
     if(host&&d.need)sendCreds();
   }else if(k=='creds'){
@@ -357,7 +357,7 @@ function onMsg(k,d){
   }else if(k=='rate'){onRate(d)}
   else if(k=='end'){finish()}
 }
-function hello(){if(online())pub('here',{id:me,tx:started&&want&&loaded&&myUrl?myUrl:undefined,p:clean(prof),need:!host&&!!st&&!!st.rk&&(!srv||srv.id!=st.srv)})}
+function hello(){if(online())pub('here',{id:me,h:host?1:0,tx:(started||host)&&want&&loaded&&myUrl?myUrl:undefined,p:clean(prof),need:!host&&!!st&&!!st.rk&&(!srv||srv.id!=st.srv)})}
 function change(patch){
   if(!online()||!st){toast('لحظة، يتصل بالجلسة');return false}
   st={...st,pos:pos(),at:Date.now(),hold:'',...patch,v:st.v+1,by:me,who:clean(prof)};
@@ -471,7 +471,7 @@ let pref={q:1,sub:false,size:100,sl:'',st:''}; try{pref={...pref,...JSON.parse(s
 if(!store.get('wt-pref2')&&Math.min(screen.width,screen.height)<600)pref.q=2;
 if(!QS[pref.q])pref.q=1;
 let gen=0;
-const lkey=()=>[st.rk,st.srv,pref.q,pref.sub,pref.size,pref.sl,pref.st].join('|');
+const lkey=()=>[st.rk,st.srv,pref.q,st.su?1:0,st.sz||100,st.sl||'',st.sn||''].join('|');
 v.preload='auto';
 let loaded=null,hls=null,failAt=0,busy=false,want=false,uiT,rotated=false;
 let curSess=null,curSrv=null,fails=0;
@@ -485,16 +485,16 @@ function getMeta(s,rk){const k=s.id+rk;return metaC[k]||(metaC[k]=get(s.uri+'/li
 async function load(s,rk){
   unload();loaded=lkey();const my=++gen,sess=pxId+'-'+rk+'-'+my;
   let sid=null;
-  if(pref.sub&&pref.sl)try{
+  if(st.su&&st.sl)try{
     const subs=((await getMeta(s,rk)).Stream||[]).filter(x=>x.streamType==3);
-    const m=subs.find(x=>x.languageCode==pref.sl&&x.displayTitle==pref.st)||subs.find(x=>x.languageCode==pref.sl);
+    const m=subs.find(x=>x.languageCode==st.sl&&x.displayTitle==st.sn)||subs.find(x=>x.languageCode==st.sl);
     if(m)sid=m.id;
   }catch{}
   if(my!==gen)return;
   curSess=sess;curSrv=s;started=false;loadStart=Date.now();dg={m:0,f:0,e:''};
   const core={path:'/library/metadata/'+rk,protocol:'hls',directPlay:0,directStream:1,maxVideoBitrate:QS[pref.q][1],session:sess,'X-Plex-Session-Identifier':sess,'X-Plex-Client-Identifier':pxId,'X-Plex-Product':'Watch Together','X-Plex-Platform':'Chrome','X-Plex-Token':s.tok};
-  const subs=pref.sub?{subtitles:'burn',...(sid?{subtitleStreamID:sid}:{}),subtitleSize:pref.size}:{};
-  const q=new URLSearchParams(variant==0?{...core,mediaIndex:0,partIndex:0,directStreamAudio:1,fastSeek:1,subtitles:pref.sub?'burn':'none',subtitleSize:pref.size,...(sid?{subtitleStreamID:sid}:{}),videoResolution:QS[pref.q][2],location:'wan'}
+  const subs=st.su?{subtitles:'burn',...(sid?{subtitleStreamID:sid}:{}),subtitleSize:st.sz||100}:{};
+  const q=new URLSearchParams(variant==0?{...core,mediaIndex:0,partIndex:0,directStreamAudio:1,fastSeek:1,subtitles:st.su?'burn':'none',subtitleSize:st.sz||100,...(sid?{subtitleStreamID:sid}:{}),videoResolution:QS[pref.q][2],location:'wan'}
     :variant==1?{...core,mediaIndex:0,partIndex:0,videoResolution:QS[pref.q][2],...subs}:{...core,...subs});
   const own=s.uri+'/video/:/transcode/universal/start.m3u8?'+q;
   const joined=forceUrl&&forceKey==lkey();
@@ -550,7 +550,9 @@ setInterval(()=>{
   $('open').disabled=!srv||srv.id!=st.srv;
   $('open').textContent=$('open').disabled?(host?'اربط بليكس أول':'ننتظر الهوست...'):'افتح الفلم';
   if(!srv||srv.id!=st.srv||!want){if(!v.paused)v.pause();return}
-  if(loaded!=lkey()){if(Date.now()-failAt<4000)return;load(srv,st.rk)}
+  if(loaded!=lkey()){if(Date.now()-failAt<4000)return;
+    if(st.su&&!host){const hp=Object.values(peers).find(x=>x.host&&x.tx);if(!hp)return;forceUrl=hp.tx;forceKey=lkey()}
+    load(srv,st.rk)}
   const p=pos(),wait=st.playing?st.at-Date.now():0,run=st.playing&&wait<=0&&p<st.dur;
   const n=wait>0?String(Math.min(3,Math.ceil(wait/1000))):run&&v.readyState<3&&$('tap').hidden?'load':'';
   if($('count')._n!==n){$('count')._n=n;$('count').replaceChildren();
@@ -740,7 +742,7 @@ addEventListener('keydown',e=>{
 });
 function openPick(sv,rk,cb){
   pickCtx=sv?{sv,rk:String(rk)}:null;$('pick').hidden=false;drawOpts();
-  $('pickGo').onclick=()=>{$('pick').hidden=true;cb()};
+  $('pickGo').onclick=()=>{$('pick').hidden=true;if(host&&st&&st.rk)change({su:!!pref.sub,sl:pref.sl||'',sn:pref.st||'',sz:pref.size});cb()};
 }
 $('pickX').onclick=()=>{$('pick').hidden=true};
 /* settings */
@@ -752,9 +754,10 @@ async function drawOpts(){
   const opt=(d,t,on,f)=>{const b=document.createElement('button');b.textContent=t;b.className=on?'sel':'';b.onclick=f;d.append(b)};
   let d=sec('الجودة (عندك انت)');
   QS.forEach((q,i)=>opt(d,q[0],pref.q==i,()=>{pref.q=i;savePref()}));
-  d=sec('حجم الترجمة (عندك انت)');
+  if(!host){const n=document.createElement('h4');n.textContent='الترجمة يختارها الهوست وتظهر للكل';box.append(n);return}
+  d=sec('حجم الترجمة (للكل)');
   [['صغير',75],['وسط',100],['كبير',150]].forEach(([t,z])=>opt(d,t,pref.size==z,()=>{pref.size=z;savePref()}));
-  d=sec('الترجمة (عندك انت بس)');
+  d=sec('الترجمة (للكل)');
   opt(d,'بدون',!pref.sub,()=>{pref.sub=false;savePref()});
   opt(d,'تلقائي (اللي مختاره السيرفر)',pref.sub&&!pref.sl,()=>{pref.sub=true;pref.sl='';pref.st='';savePref()});
   if(!pickCtx)return;
