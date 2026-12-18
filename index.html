@@ -5,11 +5,11 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#08080c">
 <meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://*.plex.direct:*; media-src blob: https://*.plex.direct:*; connect-src https://plex.tv https://clients.plex.tv https://*.plex.direct:* wss://broker.emqx.io:8084 wss://broker.hivemq.com:8884 wss://test.mosquitto.org:8081 blob:; worker-src blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>Watch Together</title>
 <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.4/dist/mqtt.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.20/dist/hls.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Alexandria:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
@@ -37,7 +37,6 @@ button:active{transform:scale(.95)}
 .dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#e5484d;margin-left:6px}.dot.ok{background:#30a46c}
 #peers{display:flex;gap:10px;align-items:center;justify-content:center;min-height:54px;margin-bottom:12px;color:#a49bae;font-size:14px}
 .av{width:44px;height:44px;border-radius:50%;padding:3px;flex:none}.av svg{width:100%;height:100%;display:block}
-.row{display:flex;gap:8px}.row>*{flex:1}
 #list{display:flex;flex-direction:column;gap:8px;max-height:280px;overflow-y:auto}
 #list:not(:empty){margin-top:10px}
 #list button{font-size:14px;text-align:start}
@@ -120,16 +119,10 @@ main{max-width:720px}
 @keyframes spin{to{transform:rotate(360deg)}}
 .skip{position:absolute;top:50%;z-index:2;pointer-events:none;background:#000a;border-radius:99px;padding:16px 20px;font-weight:700;animation:skip .8s ease forwards}
 @keyframes skip{0%{opacity:0;transform:translateY(-50%) scale(.7)}25%,65%{opacity:1;transform:translateY(-50%) scale(1)}100%{opacity:0;transform:translateY(-50%)}}
-#opts{position:absolute;z-index:4;top:64px;right:14px;width:min(300px,calc(100% - 28px));max-height:calc(100% - 80px);overflow-y:auto;background:#0d0d11ee;backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border-radius:24px;padding:14px;direction:rtl}
-#opts h4{font-size:12px;color:#8f8a98;font-weight:500;margin:14px 4px 8px}#opts h4:first-child{margin-top:0}
-#opts div{display:flex;flex-direction:column;gap:6px}
-#opts button{background:#ffffff0d;font-size:14px;padding:11px 14px;text-align:start;border-radius:14px;border:1.5px solid transparent}
-#opts button.sel{border-color:var(--c);background:color-mix(in srgb,var(--c) 20%,transparent)}
 @supports not (color:color-mix(in srgb,red 50%,blue)){
 body{background:#060608}
 .pri,.cf button{background:var(--c);box-shadow:none}
 #chars button.sel{box-shadow:none}
-#opts button.sel{background:#ffffff24}
 }
 #hold{position:absolute;left:50%;top:18%;transform:translateX(-50%);z-index:3;background:#000c;border-radius:22px;padding:14px 20px;text-align:center;direction:rtl;width:max-content;max-width:90%}
 #hold button{display:block;margin:10px auto 0;font-size:13px;padding:9px 14px}
@@ -140,7 +133,8 @@ body{background:#060608}
 #scores{display:flex;gap:22px;justify-content:center;margin:18px 0}#scores .av{width:74px;height:74px;margin:auto}#scores b{display:block;font-size:34px;margin-top:6px}
 #rmsg{color:#a49bae;font-size:14px;margin-bottom:12px}
 #resume{width:100%;margin-top:10px;font-size:14px}
-#tvbox,#pair{text-align:center}#qr{background:#fff;border-radius:20px;padding:12px;width:min(280px,80%);margin:16px auto}#qr svg{display:block;width:100%;height:auto}
+#tvbox{text-align:center}#tvcode{font:700 64px/1 system-ui;letter-spacing:.18em;direction:ltr;margin:22px 0 14px;padding-inline-start:.18em}
+#tvm{position:fixed;inset:0;z-index:8;background:#000c;display:grid;place-items:center;padding:20px}#tvm .card{width:min(400px,100%);text-align:center;margin:0;background:#111116}#tvin{text-align:center;font-size:28px;letter-spacing:.3em;direction:ltr;margin:14px 0}
 #tv{width:100%;margin-top:10px;background:none;color:#8f8a98;font-size:13px}
 button svg{width:1.35em;height:1.35em;display:block;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;flex:none}
 #next,#rateBtn,#share{display:inline-flex;align-items:center;gap:8px}.bi{display:flex}
@@ -194,13 +188,12 @@ section:not([hidden]),.card:not([hidden]){animation:sec .55s cubic-bezier(.2,.8,
     <label>اسمك</label><input id="name" maxlength="20" placeholder="اكتب اسمك">
     <label>لونك</label><div id="colors"></div>
     <button class="pri" id="go">إنشاء جلسة</button>
-    <button id="tv">📺 هذا تلفزيون، دخلني بـ QR</button>
+    <button id="tv">📺 هذا تلفزيون، أبي كود</button>
   </div>
 </section>
-<section id="tvbox" hidden><div class="card"><b>صوّر الكود بكاميرا جوال أو آيباد الهوست</b><div id="qr"></div><div id="tvmsg" style="color:#8f8a98;font-size:13px">ننتظر الموافقة...</div></div></section>
-<section id="pair" hidden><div class="card"><b>تدخل هذا التلفزيون على جلستك؟</b><p style="color:#8f8a98;font-size:13px;margin-top:10px">وافق بس إذا انت صورت الكود من شاشة قدامك. اللي يدخل يقدر يشاهد من بليكس.</p><button class="pri" id="pairOk">إي، دخله</button><button id="pairNo" style="width:100%;margin-top:10px">لا</button></div></section>
+<section id="tvbox" hidden><div class="card"><b>اكتب هذا الكود عند الهوست</b><div id="tvcode"></div><div id="tvmsg" style="color:#8f8a98;font-size:13px">في جلسة الهوست اضغط «ربط تلفزيون» واكتب الكود</div><button id="tvNew" hidden style="width:100%;margin-top:14px">كود جديد</button></div></section>
 <section id="room" hidden>
-  <div class="top"><span><i class="dot" id="dot"></i><span id="net">يتصل...</span></span><button id="share" hidden><i class="bi"></i>دعوة</button></div>
+  <div class="top"><span><i class="dot" id="dot"></i><span id="net">يتصل...</span></span><span><button id="tvlink" hidden>📺 ربط تلفزيون</button> <button id="share" hidden><i class="bi"></i>دعوة</button></span></div>
   <div id="peers"></div>
   <div class="card" id="plex" hidden>
     <button id="px" style="width:100%;background:#e5a00d;color:#111">ربط بليكس</button>
@@ -224,7 +217,6 @@ section:not([hidden]),.card:not([hidden]){animation:sec .55s cubic-bezier(.2,.8,
   <div id="hold" hidden><span></span><button>كمل بدونه</button></div>
   <button id="next" hidden><i class="bi"></i>الحلقة الجاية</button>
   <button id="rateBtn" hidden><i class="bi"></i>قيّم الفلم</button>
-  <div id="opts" hidden></div>
   <div id="ui">
     <div class="bar"><button id="close" class="ib"></button><span style="flex:1"></span><button id="chatBtn" class="ib"></button><button id="rot" class="ib"></button></div>
     <div id="mid"><button id="back10" class="ib"></button><button id="pp"></button><button id="fwd10" class="ib"></button></div>
@@ -239,6 +231,7 @@ section:not([hidden]),.card:not([hidden]){animation:sec .55s cubic-bezier(.2,.8,
   </div>
 </div>
 <div id="alert" hidden><div class="av" id="aAv"></div><div id="aText"></div><button id="ok">تمام 👍</button></div>
+<div id="tvm" hidden><div class="card"><b>كود التلفزيون</b><input id="tvin" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="----"><div id="tvres" style="color:#8f8a98;font-size:13px;min-height:20px"></div><button class="pri" id="tvgo" style="margin-top:10px">ربط</button><button id="tvx" style="width:100%;margin-top:10px">إغلاق</button></div></div>
 <div id="rate" hidden><div class="card"><b>كم تعطيه من 10؟</b><div id="nums"></div><div id="scores"></div><div id="rmsg"></div><button id="rateX">إغلاق</button></div></div>
 <div id="pick" hidden><div class="card"><b>جودة الفلم والترجمة</b><div id="pickBody"></div><button class="pri" id="pickGo">ابدأ المشاهدة</button><button id="pickX" style="width:100%;margin-top:8px;background:none;color:#8f8a98">إلغاء</button></div></div>
 <div id="toast"></div>
@@ -251,7 +244,6 @@ const I={
  play:svg('<path d="M7 4.5v15l13-7.5z" fill="currentColor" stroke="none"/>'),
  pause:svg('<rect x="6" y="4.5" width="4.5" height="15" rx="1.3" fill="currentColor" stroke="none"/><rect x="13.5" y="4.5" width="4.5" height="15" rx="1.3" fill="currentColor" stroke="none"/>'),
  chat:svg('<path d="M4 5.5h16v11H11.5L7 20v-3.5H4z"/>'),
- tune:svg('<path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.3"/><circle cx="8" cy="17" r="2.3"/>'),
  rot:svg('<path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 4v5h-5"/>'),
  x:svg('<path d="M6 6l12 12M18 6L6 18"/>'),
  back:svg('<path d="M5.5 8.5A8 8 0 1 1 4 13"/><path d="M5 3.5v5h5"/><text x="12" y="16" font-size="7.5" text-anchor="middle" fill="currentColor" stroke="none" font-weight="700">10</text>'),
@@ -267,12 +259,14 @@ const AV=[
 const COL=['#e5484d','#f76b15','#30a46c','#0090ff','#8e4ec6','#d6409f'];
 const EMO=['😂','😱','😭','😍','🔥','💀','🍿'];
 const BROKERS=['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt','wss://test.mosquitto.org:8081/mqtt'];
+const ses={get(k){try{return sessionStorage.getItem(k)}catch{return null}},set(k,v){try{sessionStorage.setItem(k,v)}catch{}},del(k){try{sessionStorage.removeItem(k)}catch{}}};
 const store={get(k){try{return localStorage.getItem(k)}catch{return null}},set(k,v){try{localStorage.setItem(k,v)}catch{}},del(k){try{localStorage.removeItem(k)}catch{}}};
 const rnd=n=>Array.from(crypto.getRandomValues(new Uint8Array(n)),x=>x.toString(16).padStart(2,'0')).join('');
 const me=rnd(6);
 let h=new URLSearchParams(location.hash.slice(1));
 let room=h.get('r'), secret=h.get('k'), host=!room||store.get('wt-host')==room;
 let prof={a:0,c:0,n:''}; try{prof={...prof,...JSON.parse(store.get('wt-me')||'{}')}}catch{}
+const PXD=/^https:\/\/[a-z0-9-]+(\.[a-z0-9-]+)*\.plex\.direct(:\d{1,5})?$/;
 let c, key, st=null, peers={}, actx, seen=new Set(), ended=false;
 const clean=p=>({a:AV[p.a|0]?p.a|0:0,c:COL[p.c|0]?p.c|0:0,n:String(p.n||'').slice(0,20)});
 function avatar(p,el=document.createElement('div')){p=clean(p);el.classList.add('av');el.innerHTML=AV[p.a];el.style.background=COL[p.c];return el}
@@ -353,11 +347,12 @@ function onMsg(k,d){
     if(fresh){hello();resendRate()}
     if(host&&d.need)sendCreds();
   }else if(k=='creds'){
-    if(!host&&d.uri&&String(d.uri).startsWith('https://')){srv={id:d.srv,uri:d.uri,tok:d.tok}}
+    if(!host&&PXD.test(String(d.uri))&&typeof d.tok=='string'&&d.tok.length<200){srv={id:d.srv,uri:d.uri,tok:d.tok}}
   }else if(k=='rate'){onRate(d)}
   else if(k=='end'){finish()}
 }
-function hello(){if(online())pub('here',{id:me,h:host?1:0,tx:(started||host)&&want&&loaded&&myUrl?myUrl:undefined,p:clean(prof),need:!host&&!!st&&!!st.rk&&(!srv||srv.id!=st.srv)})}
+function txOk(){if(!host)return true;const x=srvs.find(y=>y.id==(st&&st.srv));return !!(x&&x.shareable)}
+function hello(){if(online())pub('here',{id:me,h:host?1:0,tx:(started||host)&&want&&loaded&&myUrl&&txOk()?myUrl:undefined,p:clean(prof),need:!host&&!!st&&!!st.rk&&(!srv||srv.id!=st.srv)})}
 function change(patch){
   if(!online()||!st){toast('لحظة، يتصل بالجلسة');return false}
   st={...st,pos:pos(),at:Date.now(),hold:'',...patch,v:st.v+1,by:me,who:clean(prof)};
@@ -381,7 +376,8 @@ document.querySelectorAll('.cf:not(#sf)').forEach(f=>f.onsubmit=e=>{e.preventDef
 document.querySelectorAll('.emo').forEach(box=>EMO.forEach(x=>{const b=document.createElement('button');b.type='button';b.textContent=x;b.onclick=()=>say({emo:x});box.append(b)}));
 
 /* plex: the account token lives only in the host's browser */
-let pxTok=host?store.get('wt-plex'):null, pxId=store.get('wt-cid'), srvs=[], srv=null, credsAt=0;
+store.del('wt-plex');store.del('wt-invite');
+let pxTok=host?ses.get('wt-plex'):null, pxId=store.get('wt-cid'), srvs=[], srv=null, credsAt=0;
 if(!pxId){pxId='wt-'+rnd(8);store.set('wt-cid',pxId)}
 const pxH=t=>({Accept:'application/json','X-Plex-Product':'Watch Together','X-Plex-Client-Identifier':pxId,...(t?{'X-Plex-Token':t}:{})});
 const info=t=>$('info').textContent=t;
@@ -406,7 +402,7 @@ async function pxLogin(){
       try{pxTok=(await get('https://plex.tv/api/v2/pins/'+pin.id)).authToken||null}catch{}
     }
     if(!pxTok)return info('ما تم تسجيل الدخول، جرب مرة ثانية');
-    store.set('wt-plex',pxTok);pxStart();
+    ses.set('wt-plex',pxTok);pxStart();
   }catch(e){w&&w.close();info('ما قدرت أتصل ببليكس ('+e.message+')')}
 }
 async function pxStart(){
@@ -414,12 +410,12 @@ async function pxStart(){
   try{
     const res=await get('https://clients.plex.tv/api/v2/resources?includeHttps=1&includeRelay=1',pxTok);
     const found=await Promise.all(res.filter(d=>(d.provides||'').includes('server')).map(async d=>{
-      const l=(d.connections||[]).filter(x=>x.uri.startsWith('https')).sort((x,y)=>(x.local?2:x.relay?1:0)-(y.local?2:y.relay?1:0));
+      const l=(d.connections||[]).filter(x=>PXD.test(x.uri)).sort((x,y)=>(x.local?2:x.relay?1:0)-(y.local?2:y.relay?1:0));
       const tok=d.accessToken||pxTok;
       for(const x of l)try{await get(x.uri+'/library/sections',tok);return{id:d.clientIdentifier,uri:x.uri,tok,shareable:tok!=pxTok}}catch{}
       return null}));
     srvs=found.filter(Boolean);
-  }catch(e){if(e.message=='401'){pxTok=null;store.del('wt-plex');$('px').hidden=false;return info('سجل ببليكس من جديد')}return info('ما قدرت أتصل ببليكس ('+e.message+')')}
+  }catch(e){if(e.message=='401'){pxTok=null;ses.del('wt-plex');$('px').hidden=false;return info('سجل ببليكس من جديد')}return info('ما قدرت أتصل ببليكس ('+e.message+')')}
   if(!srvs.length){$('px').hidden=false;return info('ما قدرت أوصل لأي سيرفر، تأكد إن الفلم يفتح لك من app.plex.tv')}
   $('sf').hidden=false;info('');recent();
 }
@@ -441,7 +437,7 @@ function show(items){
         try{const d=await get(s.uri+'/library/metadata/'+x.ratingKey+'/children',s.tok);
           show((d.MediaContainer.Metadata||[]).filter(k=>k.type=='season'||k.type=='episode').map(k=>({x:{grandparentTitle:x.type=='show'?x.title:x.grandparentTitle||x.parentTitle,...k},s})));info('')}
         catch(e){info('ما قدرت أفتحه ('+e.message+')')}
-      }else if(change({film:x.grandparentTitle?x.grandparentTitle+' · '+x.title:x.title,dur:(x.duration||7200000)/1000,rk:String(x.ratingKey),srv:s.id,sv:0,playing:false,pos:0})){
+      }else if(change({film:x.grandparentTitle?x.grandparentTitle+' · '+x.title:x.title,dur:(x.duration||7200000)/1000,rk:String(x.ratingKey),srv:s.id,playing:false,pos:0})){
         credsAt=0;sendCreds();$('list').replaceChildren();info('');openPick(s,x.ratingKey,openPlayer);
       }};
     return b}));
@@ -613,7 +609,7 @@ setInterval(()=>{
   $('rateBtn').hidden=!(st&&st.rk&&pos()>st.dur*.9);
 },1000);
 $('resume').onclick=()=>{
-  if(change({film:prog.film,dur:prog.dur,rk:prog.rk,srv:prog.srv,sv:0,playing:false,pos:Math.max(0,prog.pos-5)})){credsAt=0;sendCreds();openPick(srvs.find(x=>x.id==prog.srv),prog.rk,openPlayer)}
+  if(change({film:prog.film,dur:prog.dur,rk:prog.rk,srv:prog.srv,playing:false,pos:Math.max(0,prog.pos-5)})){credsAt=0;sendCreds();openPick(srvs.find(x=>x.id==prog.srv),prog.rk,openPlayer)}
 };
 async function findNext(s,rk){
   nextFor=rk;nextEp=null;
@@ -628,7 +624,7 @@ async function findNext(s,rk){
   }catch{}
 }
 $('next').onclick=()=>{
-  if(nextEp&&change({...nextEp,sv:0,playing:false,pos:0})){credsAt=0;if(host)sendCreds()}
+  if(nextEp&&change({...nextEp,playing:false,pos:0})){credsAt=0;if(host)sendCreds()}
 };
 
 /* rating: revealed only after both sides voted */
@@ -653,61 +649,66 @@ for(let i=1;i<=10;i++){const b=document.createElement('button');b.textContent=i;
 $('rateBtn').onclick=()=>{$('rate').hidden=false;drawRate()};
 $('rateX').onclick=()=>{$('rate').hidden=true};
 
-/* TV pairing: the invite is encrypted to a key only the TV holds */
+/* TV pairing by 4-digit code: the invite is encrypted to a key only the TV holds */
 const EC={name:'ECDH',namedCurve:'P-256'};
-const b64u=u=>b64(u).replace(/\+/g,'-').replace(/\//g,'_').replace(/=/g,'');
-const unb64u=t=>unb64(t.replace(/-/g,'+').replace(/_/g,'/'));
 async function shared(priv,pubRaw){
   const pk=await crypto.subtle.importKey('raw',pubRaw,EC,false,[]);
   return crypto.subtle.deriveKey({name:'ECDH',public:pk},priv,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
 }
-$('tv').onclick=async()=>{
-  if(!window.mqtt||!window.qrcode)return toast('ما كمل التحميل، حدّث الصفحة');
+const mk=()=>BROKERS.map(u=>{const k=mqtt.connect(u,{clientId:'wt_'+rnd(6),reconnectPeriod:2000,connectTimeout:8000});k.on('error',()=>{});return k});
+let tvT=0,tvKs=[];
+function tvStop(){clearInterval(tvT);tvKs.forEach(k=>k.end());tvKs=[]}
+async function tvStart(){
+  tvStop();
   const kp=await crypto.subtle.generateKey(EC,false,['deriveKey']);
-  const id=rnd(12),mine=b64u(new Uint8Array(await crypto.subtle.exportKey('raw',kp.publicKey)));
-  const q=qrcode(0,'M');q.addData(location.origin+location.pathname+'#pair='+id+'&p='+mine);q.make();
-  $('qr').innerHTML=q.createSvgTag({scalable:true});
-  $('home').hidden=true;$('tvbox').hidden=false;
-  let done=false;
-  const ks=BROKERS.map(u=>mqtt.connect(u,{clientId:'wt_'+me,reconnectPeriod:2000,connectTimeout:8000}));
-  ks.forEach(k=>{k.on('error',()=>{});
-    k.on('connect',()=>k.subscribe('wt/v2/pair/'+id,{qos:1}));
+  const code=String(crypto.getRandomValues(new Uint32Array(1))[0]%10000).padStart(4,'0');
+  const pub=b64(new Uint8Array(await crypto.subtle.exportKey('raw',kp.publicKey)));
+  $('tvcode').textContent=code;$('tvNew').hidden=true;$('tvmsg').textContent='في جلسة الهوست اضغط «ربط تلفزيون» واكتب الكود';
+  const ks=tvKs=mk(),T0=Date.now();let done=false;
+  const ann=()=>ks.forEach(k=>k.connected&&k.publish('wt/v2/pc/'+code,pub,{qos:0}));
+  ks.forEach(k=>{k.on('connect',()=>{k.subscribe('wt/v2/pc/'+code+'/ans',{qos:1});ann()});
     k.on('message',async(t,b)=>{
-      if(done||t!='wt/v2/pair/'+id)return;
+      if(done||t!='wt/v2/pc/'+code+'/ans')return;
       try{const m=JSON.parse(String(b)),u=unb64(m.d);
-        const d=JSON.parse(dec.decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:u.slice(0,12)},await shared(kp.privateKey,unb64u(m.p)),u.slice(12))));
+        const d=JSON.parse(dec.decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:u.slice(0,12)},await shared(kp.privateKey,unb64(m.p)),u.slice(12))));
         if(done||!/^[0-9a-f]{20}$/.test(d.r)||!/^[0-9a-f]{32}$/.test(d.k))return;
-        done=true;ks.forEach(x=>x.end());
+        done=true;tvStop();
         room=d.r;secret=d.k;host=false;$('tvbox').hidden=true;
         if(!$('name').value.trim())$('name').value='التلفزيون';
         enter();
       }catch{}});
   });
-};
-const pairId=h.get('pair'),pairKey=h.get('p');
-if(pairId){
-  room=null;history.replaceState(null,'',location.pathname);
-  $('home').hidden=true;$('pair').hidden=false;
-  $('pairNo').onclick=()=>location.reload();
-  $('pairOk').onclick=async()=>{
-    const inv=new URLSearchParams((store.get('wt-invite')||'').slice(1));
-    if(!inv.get('r')||inv.get('r')!=store.get('wt-host'))return toast('أنشئ الجلسة أول من هذا الجهاز ونفس المتصفح');
-    $('pairOk').disabled=true;
-    try{
-      const kp=await crypto.subtle.generateKey(EC,false,['deriveKey']);
-      const iv=crypto.getRandomValues(new Uint8Array(12));
-      const ct=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},await shared(kp.privateKey,unb64u(pairKey)),enc.encode(JSON.stringify({r:inv.get('r'),k:inv.get('k')}))));
-      const u=new Uint8Array(12+ct.length);u.set(iv);u.set(ct,12);
-      const m=JSON.stringify({p:b64u(new Uint8Array(await crypto.subtle.exportKey('raw',kp.publicKey))),d:b64(u)});
-      const ks=BROKERS.map(x=>mqtt.connect(x,{clientId:'wt_'+rnd(6),connectTimeout:8000}));
-      let sent=false;
-      ks.forEach(k=>{k.on('error',()=>{});k.on('connect',()=>{k.publish('wt/v2/pair/'+id_(),m,{qos:1});
-        if(!sent){sent=true;$('pair').querySelector('b').textContent='تم ✅ ارجع لجلستك';$('pairOk').hidden=$('pairNo').hidden=true}})});
-      setTimeout(()=>{ks.forEach(k=>k.end());if(!sent){$('pairOk').disabled=false;toast('ما قدرت أتصل، جرب مرة ثانية')}},9000);
-    }catch(e){$('pairOk').disabled=false;toast('الكود ما هو صحيح، صوره من جديد')}
-  };
+  tvT=setInterval(()=>{
+    if(Date.now()-T0>180000){tvStop();$('tvcode').textContent='----';$('tvmsg').textContent='انتهى الكود';$('tvNew').hidden=false}else ann()},2000);
 }
-function id_(){return String(pairId).replace(/[^0-9a-f]/g,'')}
+$('tv').onclick=()=>{
+  if(!window.mqtt||!crypto.subtle)return toast('ما كمل التحميل، حدّث الصفحة');
+  $('home').hidden=true;$('tvbox').hidden=false;tvStart();
+};
+$('tvNew').onclick=tvStart;
+$('tvlink').onclick=()=>{$('tvin').value='';$('tvres').textContent='';$('tvgo').disabled=false;$('tvm').hidden=false;$('tvin').focus()};
+$('tvx').onclick=()=>{$('tvm').hidden=true};
+$('tvin').oninput=e=>{e.target.value=e.target.value.replace(/\D/g,'').slice(0,4)};
+$('tvgo').onclick=async()=>{
+  const code=$('tvin').value;if(!/^\d{4}$/.test(code)||!host||!room)return $('tvres').textContent='اكتب الأربع أرقام';
+  $('tvgo').disabled=true;$('tvres').textContent='أدور على التلفزيون...';
+  const ks=mk(),keys=new Set();
+  ks.forEach(k=>{k.on('connect',()=>k.subscribe('wt/v2/pc/'+code,{qos:0}));
+    k.on('message',(t,b)=>{if(t=='wt/v2/pc/'+code)keys.add(String(b))})});
+  await new Promise(r=>setTimeout(r,3500));
+  const fail=m=>{ks.forEach(k=>k.end());$('tvres').textContent=m;$('tvgo').disabled=false};
+  if(!keys.size)return fail('ما لقيت تلفزيون بهذا الكود');
+  if(keys.size>1)return fail('فيه تعارض بالكود، اطلب من التلفزيون كود جديد');
+  try{
+    const kp=await crypto.subtle.generateKey(EC,false,['deriveKey']),iv=crypto.getRandomValues(new Uint8Array(12));
+    const ct=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},await shared(kp.privateKey,unb64([...keys][0])),enc.encode(JSON.stringify({r:room,k:secret}))));
+    const u=new Uint8Array(12+ct.length);u.set(iv);u.set(ct,12);
+    const m=JSON.stringify({p:b64(new Uint8Array(await crypto.subtle.exportKey('raw',kp.publicKey))),d:b64(u)});
+    ks.forEach(k=>k.connected&&k.publish('wt/v2/pc/'+code+'/ans',m,{qos:1}));
+    $('tvres').textContent='تم ✅ تأكد إن الكود على التلفزيون '+code;
+    setTimeout(()=>{ks.forEach(k=>k.end());$('tvm').hidden=true},2500);
+  }catch{fail('صار خطأ، جرب مرة ثانية')}
+};
 
 $('back10').onclick=()=>{skip(-10);poke()};$('fwd10').onclick=()=>{skip(10);poke()};
 [['close','x'],['rot','rot'],['back10','back'],['fwd10','fwd'],['chatBtn','chat'],['pp','play']].forEach(([i,k])=>$(i).innerHTML=I[k]);
@@ -722,7 +723,6 @@ function skip(d){
 }
 $('player').addEventListener('pointerup',e=>{
   if(e.target!=$('ui')&&e.target!=v)return;
-  $('opts').hidden=true;
   const x=e.offsetX/e.target.clientWidth,side=x>.6?1:x<.4?-1:0,now=Date.now();
   if(side&&side==tapSide&&now-tapT<350){skip(side*10);tapT=0}else{tapT=now;tapSide=side}
 });
@@ -730,7 +730,7 @@ $('player').addEventListener('pointerup',e=>{
 $('player').addEventListener('mousemove',poke);
 addEventListener('keydown',e=>{
   if($('player').hidden||/INPUT|TEXTAREA/.test(e.target.tagName)||e.repeat||e.ctrlKey||e.metaKey)return;
-  if(!$('opts').hidden||!$('pc').hidden||!$('alert').hidden)return;
+  if(!$('pc').hidden||!$('alert').hidden)return;
   const k=e.key,n=e.keyCode;
   if(k=='ArrowRight'||n==417)skip(10);
   else if(k=='ArrowLeft'||n==412)skip(-10);
@@ -782,11 +782,10 @@ async function enter(){
     st={film:'',rk:'',srv:'',dur:0,pos:0,at:Date.now(),playing:false,v:1,by:me}}
   if(!/^[0-9a-f]{32}$/.test(secret||''))return toast('رابط الدعوة ناقص، اطلبه من جديد');
   history.replaceState(null,'','#r='+room+'&k='+secret);
-  if(host)store.set('wt-invite','#r='+room+'&k='+secret);
   key=await crypto.subtle.importKey('raw',Uint8Array.from(secret.match(/../g),x=>parseInt(x,16)),'AES-GCM',false,['encrypt','decrypt']);
   $('home').classList.add('out');await new Promise(r=>setTimeout(r,230));
   $('home').hidden=true;$('home').classList.remove('out');$('room').hidden=false;
-  $('plex').hidden=$('share').hidden=!host;
+  $('plex').hidden=$('share').hidden=$('tvlink').hidden=!host;
   $('end').textContent=host?'حذف الجلسة':'خروج';
   if(host&&pxTok)pxStart();
   connect();
@@ -799,7 +798,7 @@ $('share').onclick=async()=>{
 };
 function finish(){
   ended=true;forceUrl=null;stopAlert();closePlayer();unload();
-  store.del('wt-plex');store.del('wt-host');store.del('wt-invite');pxTok=srv=null;srvs=[];
+  ses.del('wt-plex');store.del('wt-host');pxTok=srv=null;srvs=[];
   history.replaceState(null,'',location.pathname);
   $('room').hidden=true;$('home').hidden=false;
   toast('انتهت الجلسة');setTimeout(()=>location.reload(),1800);
