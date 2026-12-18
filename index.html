@@ -182,6 +182,7 @@ section:not([hidden]),.card:not([hidden]){animation:sec .55s cubic-bezier(.2,.8,
 #pickBody button{background:#ffffff0d;font-size:14px;padding:11px 14px;text-align:start;border-radius:14px;border:1.5px solid transparent}
 #pickBody button.sel{border-color:var(--c);background:color-mix(in srgb,var(--c) 20%,transparent)}
 @supports not (color:color-mix(in srgb,red 50%,blue)){#pickBody button.sel{background:#ffffff24}}
+#diag{position:absolute;left:50%;bottom:78px;transform:translateX(-50%);z-index:2;font-size:12px;background:#000b;color:#ddd;padding:7px 14px;border-radius:99px;direction:ltr;pointer-events:none;white-space:nowrap;max-width:94%;overflow:hidden;text-overflow:ellipsis}
 </style>
 </head>
 <body>
@@ -218,6 +219,7 @@ section:not([hidden]),.card:not([hidden]){animation:sec .55s cubic-bezier(.2,.8,
   <video id="vid" playsinline webkit-playsinline></video>
   <button id="tap" hidden>اضغط عشان يشتغل</button>
   <div id="count"></div>
+  <div id="diag" hidden></div>
   <div id="float"></div>
   <div id="hold" hidden><span></span><button>كمل بدونه</button></div>
   <button id="next" hidden><i class="bi"></i>الحلقة الجاية</button>
@@ -473,10 +475,10 @@ const lkey=()=>[st.rk,st.srv,pref.q,pref.sub,pref.size,pref.sl,pref.st].join('|'
 v.preload='auto';
 let loaded=null,hls=null,failAt=0,busy=false,want=false,uiT,rotated=false;
 let curSess=null,curSrv=null,fails=0;
-let started=false;
+let started=false,loadStart=0,dg={m:0,f:0,e:''};
 v.addEventListener('playing',()=>{fails=0;started=true});
 function unload(){const o=curSess,sv=curSrv;curSess=curSrv=null;
-  if(o&&sv)try{fetch(sv.uri+'/video/:/transcode/universal/stop?session='+o+'&X-Plex-Token='+encodeURIComponent(sv.tok),{mode:'no-cors'}).catch(()=>{})}catch{}
+  if(o&&sv)setTimeout(()=>{try{fetch(sv.uri+'/video/:/transcode/universal/stop?session='+o+'&X-Plex-Token='+encodeURIComponent(sv.tok),{mode:'no-cors'}).catch(()=>{})}catch{}},6000)
   if(hls){hls.destroy();hls=null}v.onerror=null;v.removeAttribute('src');v.load();loaded=null;$('tap').hidden=true}
 const metaC={};
 function getMeta(s,rk){const k=s.id+rk;return metaC[k]||(metaC[k]=get(s.uri+'/library/metadata/'+rk,s.tok).then(d=>d.MediaContainer.Metadata[0].Media[0].Part[0]).catch(e=>{delete metaC[k];throw e}))}
@@ -489,14 +491,15 @@ async function load(s,rk){
     if(m)sid=m.id;
   }catch{}
   if(my!==gen)return;
-  curSess=sess;curSrv=s;started=false;
+  curSess=sess;curSrv=s;started=false;loadStart=Date.now();dg={m:0,f:0,e:''};
   const q=new URLSearchParams({path:'/library/metadata/'+rk,protocol:'hls',mediaIndex:0,partIndex:0,directPlay:0,directStream:1,directStreamAudio:1,fastSeek:1,subtitles:pref.sub?'burn':'none',subtitleSize:pref.size,...(sid?{subtitleStreamID:sid}:{}),maxVideoBitrate:QS[pref.q][1],videoResolution:QS[pref.q][2],location:'wan',session:sess,'X-Plex-Session-Identifier':sess,'X-Plex-Client-Identifier':pxId,'X-Plex-Product':'Watch Together','X-Plex-Platform':'Chrome','X-Plex-Token':s.tok});
   const url=s.uri+'/video/:/transcode/universal/start.m3u8?'+q;
   const bad=()=>{unload();failAt=Date.now();if(++fails>=3){fails=0;closePlayer();toast('الفلم ما رضى يشتغل، جرب جودة أقل أو فلم ثاني')}else toast('يعيد المحاولة...')};
   if(window.Hls&&Hls.isSupported()){
     const H=new Hls({startPosition:pos()>5?Math.floor(pos()):-1,manifestLoadingTimeOut:40000,manifestLoadingMaxRetry:3,levelLoadingTimeOut:40000,levelLoadingMaxRetry:4,fragLoadingTimeOut:40000,fragLoadingMaxRetry:6});
     let nerr=0;hls=H;H.loadSource(url);H.attachMedia(v);
-    H.on(Hls.Events.ERROR,(_,d)=>{if(!d.fatal||hls!==H)return;
+    H.on(Hls.Events.MANIFEST_PARSED,()=>{dg.m=1});H.on(Hls.Events.FRAG_LOADED,()=>{dg.f++});
+    H.on(Hls.Events.ERROR,(_,d)=>{dg.e=String(d.details||'')+(d.response&&d.response.code?' '+d.response.code:'');if(!d.fatal||hls!==H)return;
       if(d.type=='mediaError'&&nerr++<4)H.recoverMediaError();
       else if(d.type=='networkError'&&nerr++<4)setTimeout(()=>{if(hls===H)H.startLoad()},1500);
       else bad()});
@@ -567,6 +570,11 @@ setInterval(()=>{
       if(!kicked&&v.paused){kicked=true;v.muted=true;Promise.resolve(v.play()).then(()=>{setTimeout(()=>{v.pause();v.muted=false},1200)},()=>{v.muted=false})}}
     if(now-holdAt>30000&&v.readyState>=2&&online()){lastHold=now;change({playing:true,pos:vp(),at:now+800})}
   }
+  const ld=want&&loaded&&!started&&loadStart;
+  $('diag').hidden=!ld;
+  if(ld){const el=Math.floor((now-loadStart)/1000);
+    $('diag').textContent=QS[pref.q][0]+' · '+el+'s · '+(dg.m?'manifest ok':'السيرفر يجهز الفلم...')+(dg.f?' · chunks '+dg.f:'')+(dg.e?' · '+dg.e:'');
+    if(el>25&&pref.q<QS.length-1){loadStart=0;pref.q++;toast('التحميل بطيء، نزلت الجودة تلقائياً إلى '+QS[pref.q][0]);savePref()}}
   const h=st&&st.hold;
   if(!h){holdAt=0;kicked=false;hinted=false}else if(!holdAt)holdAt=now;
   if(h==me&&!hinted&&now-holdAt>20000){hinted=true;toast('التحميل بطيء عندك. سكّر الفلم وافتحه بجودة أقل')}
