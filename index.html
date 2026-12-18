@@ -174,6 +174,14 @@ section:not([hidden]),.card:not([hidden]){animation:sec .55s cubic-bezier(.2,.8,
 #bot{padding-top:28px}
 #float,#pc,#next{bottom:88px}#rateBtn{bottom:146px}#tap{top:70%}
 #chars button svg{width:100%;height:100%}
+#pick{position:fixed;inset:0;z-index:8;background:#000c;display:grid;place-items:center;padding:16px}
+#pick .card{width:min(420px,100%);max-height:92dvh;overflow-y:auto;margin:0;background:#111116}
+#pickBody{direction:rtl}
+#pickBody h4{font-size:12px;color:#8f8a98;font-weight:500;margin:16px 4px 8px}
+#pickBody div{display:flex;flex-direction:column;gap:6px}
+#pickBody button{background:#ffffff0d;font-size:14px;padding:11px 14px;text-align:start;border-radius:14px;border:1.5px solid transparent}
+#pickBody button.sel{border-color:var(--c);background:color-mix(in srgb,var(--c) 20%,transparent)}
+@supports not (color:color-mix(in srgb,red 50%,blue)){#pickBody button.sel{background:#ffffff24}}
 </style>
 </head>
 <body>
@@ -216,7 +224,7 @@ section:not([hidden]),.card:not([hidden]){animation:sec .55s cubic-bezier(.2,.8,
   <button id="rateBtn" hidden><i class="bi"></i>قيّم الفلم</button>
   <div id="opts" hidden></div>
   <div id="ui">
-    <div class="bar"><button id="close" class="ib"></button><span style="flex:1"></span><button id="chatBtn" class="ib"></button><button id="set" class="ib"></button><button id="rot" class="ib"></button></div>
+    <div class="bar"><button id="close" class="ib"></button><span style="flex:1"></span><button id="chatBtn" class="ib"></button><button id="rot" class="ib"></button></div>
     <div id="mid"><button id="back10" class="ib"></button><button id="pp"></button><button id="fwd10" class="ib"></button></div>
     <div id="bot">
       <div class="tl"><span id="tc">0:00</span><input id="bar" type="range" min="0" step="1" aria-label="time"><span id="td">0:00</span></div>
@@ -230,6 +238,7 @@ section:not([hidden]),.card:not([hidden]){animation:sec .55s cubic-bezier(.2,.8,
 </div>
 <div id="alert" hidden><div class="av" id="aAv"></div><div id="aText"></div><button id="ok">تمام 👍</button></div>
 <div id="rate" hidden><div class="card"><b>كم تعطيه من 10؟</b><div id="nums"></div><div id="scores"></div><div id="rmsg"></div><button id="rateX">إغلاق</button></div></div>
+<div id="pick" hidden><div class="card"><b>جودة الفلم والترجمة</b><div id="pickBody"></div><button class="pri" id="pickGo">ابدأ المشاهدة</button><button id="pickX" style="width:100%;margin-top:8px;background:none;color:#8f8a98">إلغاء</button></div></div>
 <div id="toast"></div>
 <script>
 if(!AbortSignal.timeout)AbortSignal.timeout=ms=>{const a=new AbortController();setTimeout(()=>a.abort(),ms);return a.signal};
@@ -431,7 +440,7 @@ function show(items){
           show((d.MediaContainer.Metadata||[]).filter(k=>k.type=='season'||k.type=='episode').map(k=>({x:{grandparentTitle:x.type=='show'?x.title:x.grandparentTitle||x.parentTitle,...k},s})));info('')}
         catch(e){info('ما قدرت أفتحه ('+e.message+')')}
       }else if(change({film:x.grandparentTitle?x.grandparentTitle+' · '+x.title:x.title,dur:(x.duration||7200000)/1000,rk:String(x.ratingKey),srv:s.id,sv:0,playing:false,pos:0})){
-        credsAt=0;sendCreds();$('list').replaceChildren();info('');openPlayer();
+        credsAt=0;sendCreds();$('list').replaceChildren();info('');openPick(s,x.ratingKey,openPlayer);
       }};
     return b}));
 }
@@ -499,7 +508,7 @@ function openPlayer(){
 function closePlayer(){if(st&&st.hold==me&&!ended)change({playing:true,at:Date.now()+800});want=false;$('player').hidden=true;$('pc').hidden=true;if(!v.paused)v.pause();if(document.fullscreenElement)document.exitFullscreen()}
 function poke(){$('ui').classList.remove('hide');clearTimeout(uiT);uiT=setTimeout(()=>{if(st&&st.playing)$('ui').classList.add('hide')},3500)}
 $('player').addEventListener('pointerdown',poke);
-$('open').onclick=()=>{openPlayer();try{document.documentElement.requestFullscreen?.()?.catch(()=>{})}catch{}};
+$('open').onclick=()=>{if(!srv||!st)return;openPick(srv,st.rk,()=>{openPlayer();try{document.documentElement.requestFullscreen?.()?.catch(()=>{})}catch{}})};
 $('close').onclick=closePlayer;
 $('rot').onclick=()=>{rotated=!rotated;$('player').classList.toggle('rot',rotated)};
 addEventListener('orientationchange',()=>{rotated=false;$('player').classList.remove('rot')});
@@ -577,7 +586,7 @@ setInterval(()=>{
   $('rateBtn').hidden=!(st&&st.rk&&pos()>st.dur*.9);
 },1000);
 $('resume').onclick=()=>{
-  if(change({film:prog.film,dur:prog.dur,rk:prog.rk,srv:prog.srv,sv:0,playing:false,pos:Math.max(0,prog.pos-5)})){credsAt=0;sendCreds();openPlayer()}
+  if(change({film:prog.film,dur:prog.dur,rk:prog.rk,srv:prog.srv,sv:0,playing:false,pos:Math.max(0,prog.pos-5)})){credsAt=0;sendCreds();openPick(srvs.find(x=>x.id==prog.srv),prog.rk,openPlayer)}
 };
 async function findNext(s,rk){
   nextFor=rk;nextEp=null;
@@ -674,7 +683,7 @@ if(pairId){
 function id_(){return String(pairId).replace(/[^0-9a-f]/g,'')}
 
 $('back10').onclick=()=>{skip(-10);poke()};$('fwd10').onclick=()=>{skip(10);poke()};
-[['close','x'],['set','tune'],['rot','rot'],['back10','back'],['fwd10','fwd'],['chatBtn','chat'],['pp','play']].forEach(([i,k])=>$(i).innerHTML=I[k]);
+[['close','x'],['rot','rot'],['back10','back'],['fwd10','fwd'],['chatBtn','chat'],['pp','play']].forEach(([i,k])=>$(i).innerHTML=I[k]);
 [['next','next'],['rateBtn','star'],['share','link']].forEach(([i,k])=>$(i).querySelector('.bi').innerHTML=I[k]);
 /* double tap */
 let tapT=0,tapSide=0;
@@ -704,10 +713,16 @@ addEventListener('keydown',e=>{
   else return;
   e.preventDefault();poke();
 });
+function openPick(sv,rk,cb){
+  pickCtx=sv?{sv,rk:String(rk)}:null;$('pick').hidden=false;drawOpts();
+  $('pickGo').onclick=()=>{$('pick').hidden=true;cb()};
+}
+$('pickX').onclick=()=>{$('pick').hidden=true};
 /* settings */
 function savePref(){store.set('wt-pref',JSON.stringify(pref));failAt=0;drawOpts()}
+let pickCtx=null;
 async function drawOpts(){
-  const box=$('opts');box.replaceChildren();
+  const box=$('pickBody');box.replaceChildren();
   const sec=t=>{const h=document.createElement('h4'),d=document.createElement('div');h.textContent=t;box.append(h,d);return d};
   const opt=(d,t,on,f)=>{const b=document.createElement('button');b.textContent=t;b.className=on?'sel':'';b.onclick=f;d.append(b)};
   let d=sec('الجودة (عندك انت)');
@@ -717,8 +732,8 @@ async function drawOpts(){
   d=sec('الترجمة (عندك انت بس)');
   opt(d,'بدون',!pref.sub,()=>{pref.sub=false;savePref()});
   opt(d,'تلقائي (اللي مختاره السيرفر)',pref.sub&&!pref.sl,()=>{pref.sub=true;pref.sl='';pref.st='';savePref()});
-  if(!srv||!st)return;
-  const sv=srv,rk=st.rk;
+  if(!pickCtx)return;
+  const {sv,rk}=pickCtx;
   try{
     const subs=((await getMeta(sv,rk)).Stream||[]).filter(x=>x.streamType==3);
     if(!d.isConnected)return;
@@ -727,7 +742,7 @@ async function drawOpts(){
       opt(d,x.extendedDisplayTitle||ttl||x.language||'ترجمة',pref.sub&&pref.sl==code&&pref.st==ttl&&!!code,()=>{pref.sub=true;pref.sl=code;pref.st=ttl;savePref()})});
   }catch(e){if(d.isConnected)opt(d,'ما قدرت أجيب الترجمات',false,null)}
 }
-$('set').onclick=()=>{$('opts').hidden=!$('opts').hidden;if(!$('opts').hidden)drawOpts()};
+
 
 /* session */
 async function enter(){
