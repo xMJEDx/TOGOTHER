@@ -467,8 +467,8 @@ $('px').onclick=pxLogin;
 /* player */
 const v=$('vid');
 const QS=[['أعلى جودة',20000,'3840x2160'],['1080p',8000,'1920x1080'],['720p',4000,'1280x720'],['480p (نت ضعيف)',1500,'854x480']];
-let pref={q:1,sub:true,size:100,sl:'',st:''}; try{pref={...pref,...JSON.parse(store.get('wt-pref')||'{}')}}catch{}
-if(!store.get('wt-pref')&&Math.min(screen.width,screen.height)<600)pref.q=2;
+let pref={q:1,sub:false,size:100,sl:'',st:''}; try{pref={...pref,...JSON.parse(store.get('wt-pref2')||'{}')}}catch{}
+if(!store.get('wt-pref2')&&Math.min(screen.width,screen.height)<600)pref.q=2;
 if(!QS[pref.q])pref.q=1;
 let gen=0;
 const lkey=()=>[st.rk,st.srv,pref.q,pref.sub,pref.size,pref.sl,pref.st].join('|');
@@ -732,7 +732,7 @@ function openPick(sv,rk,cb){
 }
 $('pickX').onclick=()=>{$('pick').hidden=true};
 /* settings */
-function savePref(){store.set('wt-pref',JSON.stringify(pref));failAt=0;drawOpts()}
+function savePref(){store.set('wt-pref2',JSON.stringify(pref));failAt=0;drawOpts()}
 let pickCtx=null;
 async function drawOpts(){
   const box=$('pickBody');box.replaceChildren();
