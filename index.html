@@ -377,7 +377,7 @@ document.querySelectorAll('.emo').forEach(box=>EMO.forEach(x=>{const b=document.
 
 /* plex: the account token lives only in the host's browser */
 store.del('wt-plex');store.del('wt-invite');
-let pxTok=host?ses.get('wt-plex'):null, pxId=store.get('wt-cid'), srvs=[], srv=null, credsAt=0;
+let pxDiag='',pxTok=host?ses.get('wt-plex'):null, pxId=store.get('wt-cid'), srvs=[], srv=null, credsAt=0;
 if(!pxId){pxId='wt-'+rnd(8);store.set('wt-cid',pxId)}
 const pxH=t=>({Accept:'application/json','X-Plex-Product':'Watch Together','X-Plex-Client-Identifier':pxId,...(t?{'X-Plex-Token':t}:{})});
 const info=t=>$('info').textContent=t;
@@ -409,14 +409,18 @@ async function pxStart(){
   $('px').hidden=true;info('أدور على السيرفر...');
   try{
     const res=await get('https://clients.plex.tv/api/v2/resources?includeHttps=1&includeRelay=1',pxTok);
+    const dg=[];
     const found=await Promise.all(res.filter(d=>(d.provides||'').includes('server')).map(async d=>{
-      const l=(d.connections||[]).filter(x=>PXD.test(x.uri)).sort((x,y)=>(x.local?2:x.relay?1:0)-(y.local?2:y.relay?1:0));
+      const all=(d.connections||[]).filter(x=>x.uri.startsWith('https'));
+      const l=all.filter(x=>PXD.test(x.uri)).sort((x,y)=>(x.local?2:x.relay?1:0)-(y.local?2:y.relay?1:0));
       const tok=d.accessToken||pxTok;
-      for(const x of l)try{await get(x.uri+'/library/sections',tok);return{id:d.clientIdentifier,uri:x.uri,tok,shareable:tok!=pxTok}}catch{}
+      if(all.length>l.length)dg.push('رفضت '+(all.length-l.length)+' عنوان: '+all.filter(x=>!PXD.test(x.uri)).map(x=>x.uri.replace(/^https:\/\//,'')).join(' , '));
+      for(const x of l)try{await get(x.uri+'/library/sections',tok);return{id:d.clientIdentifier,uri:x.uri,tok,shareable:tok!=pxTok}}catch(e){dg.push((d.name||'server')+': '+x.uri.slice(8,30)+' -> '+(e.message||e.name))}
       return null}));
+    pxDiag=dg.join(' | ');
     srvs=found.filter(Boolean);
-  }catch(e){if(e.message=='401'){pxTok=null;ses.del('wt-plex');$('px').hidden=false;return info('سجل ببليكس من جديد')}return info('ما قدرت أتصل ببليكس ('+e.message+')')}
-  if(!srvs.length){$('px').hidden=false;return info('ما قدرت أوصل لأي سيرفر، تأكد إن الفلم يفتح لك من app.plex.tv')}
+  }catch(e){if(e.message=='401'){pxTok=null;ses.del('wt-plex');$('px').hidden=false;return info('سجل ببليكس من جديد')}return info('ما قدرت أتصل ببليكس ('+(e.message||e.name)+')')}
+  if(!srvs.length){$('px').hidden=false;return info('ما قدرت أوصل لأي سيرفر. '+pxDiag)}
   $('sf').hidden=false;info('');recent();
 }
 function show(items){
