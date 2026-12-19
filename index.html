@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#08080c">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://*.plex.direct:*; media-src blob: https://*.plex.direct:*; connect-src https://plex.tv https://clients.plex.tv https://*.plex.direct:* wss://broker.emqx.io:8084 wss://broker.hivemq.com:8884 wss://test.mosquitto.org:8081 blob:; worker-src blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://*.plex.direct:* https://jxpib.mrip.xyz; media-src blob: https://*.plex.direct:* https://jxpib.mrip.xyz; connect-src https://plex.tv https://clients.plex.tv https://*.plex.direct:* https://jxpib.mrip.xyz wss://broker.emqx.io:8084 wss://broker.hivemq.com:8884 wss://test.mosquitto.org:8081 blob:; worker-src blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>Watch Together</title>
 <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.4/dist/mqtt.min.js"></script>
@@ -266,7 +266,7 @@ const me=rnd(6);
 let h=new URLSearchParams(location.hash.slice(1));
 let room=h.get('r'), secret=h.get('k'), host=!room||store.get('wt-host')==room;
 let prof={a:0,c:0,n:''}; try{prof={...prof,...JSON.parse(store.get('wt-me')||'{}')}}catch{}
-const PXD=/^https:\/\/[a-z0-9-]+(\.[a-z0-9-]+)*\.plex\.direct(:\d{1,5})?$/;
+const PXD=/^https:\/\/(?:[a-z0-9-]+(?:\.[a-z0-9-]+)*\.plex\.direct(?::\d{1,5})?|jxpib\.mrip\.xyz(?::443)?)$/;
 let c, key, st=null, peers={}, actx, seen=new Set(), ended=false;
 const clean=p=>({a:AV[p.a|0]?p.a|0:0,c:COL[p.c|0]?p.c|0:0,n:String(p.n||'').slice(0,20)});
 function avatar(p,el=document.createElement('div')){p=clean(p);el.classList.add('av');el.innerHTML=AV[p.a];el.style.background=COL[p.c];return el}
